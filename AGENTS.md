@@ -1,0 +1,61 @@
+# Fitness Manager — бэкенд
+
+Инструкции действуют для всего репозитория. Здесь один серверный модуль Kotlin/JVM с Ktor Netty, kotlinx.serialization и PostgreSQL через JDBC и HikariCP. Версии библиотек и плагинов смотри в `gradle/libs.versions.toml`, зависимости и точку входа Gradle — в `build.gradle.kts`.
+
+## Запуск и проверка
+
+Выполняй команды из корня через Gradle Wrapper. Версия Gradle закреплена в `gradle/wrapper/gradle-wrapper.properties`. В проекте не задан JVM toolchain. Для локальной работы начни с JDK 21.
+
+| Команда | Что проверяет или запускает |
+| --- | --- |
+| `./gradlew compileKotlin compileTestKotlin` | Компиляция сервера и тестов без подключения к БД |
+| `./gradlew test` | Тесты из `src/test/kotlin` |
+| `./gradlew build` | Полная сборка, включая тесты |
+| `./gradlew run` | Netty через `EngineMain`, по умолчанию порт 8080 |
+
+При первом запуске Wrapper загружает Gradle и проверяет SHA-256 архива. Если зависимости уже в кэше, при сбоях сети можно выполнить `./gradlew build --offline`. Сам Wrapper должен быть установлен в кэше до запуска без сети.
+
+Перед `run` проверь, куда указывает конфигурация. При запуске `Application.module()` сразу открывает пул и создаёт отсутствующие таблицы. HikariCP выбирает драйвер по JDBC URL. Сервер работает с PostgreSQL.
+
+Конфигурация находится в отслеживаемом Git файле `src/main/resources/application.yaml`. Для запуска нужны `postgres.url`, `postgres.user`, `postgres.password` и `jwt.secret`, `jwt.issuer`, `jwt.audience`, `jwt.realm`. Сохраняй локальные правки пользователя. Не переноси секреты, OTP и токены в логи, примеры, ответы или коммиты.
+
+`ApplicationTest` запускает модуль через `testApplication` с отдельной конфигурацией `MapApplicationConfig` и H2 в памяти. Тест проверяет валидацию телефона и отказ в доступе без JWT. Для `test` и `build` внешняя БД не нужна. Для проверок SQL с `RETURNING`, `ON CONFLICT` или `ANY(?)` используй отдельную тестовую PostgreSQL. Для изменяемых маршрутов проверяй статус, JSON, ошибочный ввод и доступ к чужим данным.
+
+## Где менять код
+
+Все пути ниже даны относительно `src/main/kotlin`. Начни с `Application.kt`. В `Application.module()` вручную создаются сервисы, подключаются плагины, валидаторы и функции `configure…Routing`. В `di/BaseModule.kt` находятся JSON, диспетчеры и фабрика JWT, в `di/MappersModule.kt` — фабрики мапперов.
+
+| Каталог | Действующие маршруты и особенности |
+| --- | --- |
+| `auth` | `POST /login/get-otp`, `/login/send-otp`, `/login/refresh`. Пользователи, одноразовые коды и сессии хранятся в `USERS`, `AUTH` и `SESSIONS`. Отправка SMS в коде не подключена. |
+| `profile` | `PUT /profile/type` меняет роль по `is_trainer`. Выполняется только UPDATE. Создание пользователя при входе не добавляет строку в `PROFILE`. Без неё сервис возвращает `UNKNOWN`. |
+| `linking` | `POST /linking/generate-code` и `/linking/bind`. Код из 8 символов действует 24 часа. При привязке клиентом становится текущий пользователь. |
+| `relationships` | `GET /relationships/clients` для тренера и `GET /relationships/coaches` для клиента. Оба списка включают остаток тренировок. |
+| `events` | `POST /event/create`, `POST /event/get-by-time`, `GET`, `PUT` и `DELETE` по `/event/{id}`. Выборка по времени возвращает тренировки, целиком попадающие в интервал. |
+| `training_purchases` | `POST /training-purchases/create` и `GET /training-purchases/{relationshipsId}`. Оба обработчика проверяют роль тренера. |
+| `history_weight` | `GET /history-weight/{clientId}`, `PUT` и `DELETE` по `/history-weight/{id}`. Вес хранится в граммах. Маршрута создания записи нет. |
+
+Сверяй API с `*Routing.kt` и моделями. `README.md` создан генератором Ktor, а `docs/index.html` — статическая документация. Swagger и OpenAPI есть в зависимостях, но маршруты для них в модуле не подключены.
+
+## Как изменить API
+
+1. Найди обработчик в каталоге функции. Проверь объявление `package` перед импортом. Большинство классов используют `ru.alexbur.backend`, у части файлов пакеты начинаются с `relationships`, `training_purchases` или `base.serializers`.
+2. Описывай запросы и ответы в `models/` через `@Serializable` и `@SerialName`. Сохраняй имена полей и типы клиентского контракта. `BaseModule.json` игнорирует неизвестные поля и опускает явные `null`. Для SQL Timestamp используется `TimestampSerializer` с форматом `yyyy-MM-dd HH:mm:ss` без смещения часового пояса.
+3. Проверки формата тела добавляй в `base/validators/Validators.kt`. В `Application.kt` плагин `StatusPages` преобразует `RequestValidationException` в HTTP 400 с кодом `ValidationError`. Права и бизнес-условия проверяй до записи в БД.
+4. Для защищённых маршрутов используй `authenticate("auth-jwt")` и `call.getUserId() ?: return@post` с меткой текущего обработчика. ID берётся из JWT `user_id`. При обновлении токена учитывай привязку сессии к паре `user_id` и `User-Agent`.
+5. Возвращай данные через `dto.toSuccess(Dto.serializer())` в виде `{"data": ...}`. Некоторые операции возвращают только HTTP 200. Для ошибок используй `FitnessManagerErrors` и `createBadRequestError` из `base/errors/` с формой `{"error":{"code":"…","message":"…"}}`. HTTP-статус задаёт обработчик. После отправки ошибки заверши его.
+6. SQL и модели хранения держи в `service/`. Многие сервисы объявлены в файлах `*Scheme.kt`. При добавлении новой функции подключи сервис и маршруты в `Application.module()`.
+
+## Связи и учёт тренировок
+
+- Различай ID пользователя и ID строки `RELATIONSHIPS`, связывающей `coach_id` и `client_id`. Тренировки и списки используют `relationship_id`, покупки — `relationships_id`. История веса привязана к `client_id`.
+- Роль профиля (`COACH = 1`, `CLIENT = 0`) и доступ к конкретной записи проверяются отдельно. В `RelationshipsService` есть `hasRelationship` для пары пользователей, `isCoachOfRelationship` для тренера и `isParticipantOfRelationship` для любого участника. Все три исключают связи с `is_deleted = TRUE`.
+- При создании тренировки проверяются порядок дат, принадлежность связи и пересечение интервалов в рамках одной связи. В `PUT /event/{id}` проверки отличаются. При изменении этого кода проверяй права на исходную и целевую связь и исключай саму запись из поиска пересечений.
+- `EventService.getRemainingCountsByRelationshipIds` вычитает из суммы `TRAINING_PURCHASES.event_counts` число всех неотменённых тренировок, включая будущие. При изменениях расчёта проверяй оба списка в `RelationshipsRouting.kt`. Загружай данные сразу для набора ID, чтобы избежать запроса на каждую строку.
+- Список клиентов и история веса принимают `limit` и `offset`. Значения по умолчанию заданы в `base/utils/Constants.kt` (20 и 0).
+
+## Работа с PostgreSQL
+
+- Выполняй блокирующие запросы в `withContext(dispatcherProvider.io())`. Получай соединение через переданную сервису функцию, используй параметры `PreparedStatement` и закрывай ресурсы через `use`.
+- Для атомарных изменений передавай один `Connection` всем операциям. Помощник `Application.transaction` в `base/sql/OneTransaction.kt` управляет commit и rollback. Вызов сервиса, который сам открывает соединение, выполняется вне этой транзакции.
+- Сервисы создают таблицы через `CREATE TABLE IF NOT EXISTS` в блоках `init`. Механизма миграций в репозитории нет. При изменении схемы обнови DDL для новой установки и подготовь отдельный SQL для обновления существующей БД с сохранением данных.

@@ -17,7 +17,6 @@ fun Application.initConnectionPool() {
         jdbcUrl = url
         username = user
         password = postgresPassword
-        driverClassName = "org.postgresql.Driver"
         maximumPoolSize = 10
         minimumIdle = 2
         connectionTimeout = 30_000

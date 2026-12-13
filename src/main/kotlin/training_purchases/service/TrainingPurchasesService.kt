@@ -26,7 +26,7 @@ internal class TrainingPurchasesService(
         private const val CREATE_TABLE =
             "CREATE TABLE IF NOT EXISTS TRAINING_PURCHASES (" +
                 "id SERIAL PRIMARY KEY, " +
-                "relationships_id BIGINT NOT NULL, " +
+                "relationships_id BIGINT NOT NULL REFERENCES relationships(id), " +
                 "event_counts INT NOT NULL, " +
                 "purchase_date TIMESTAMP NOT NULL DEFAULT NOW());"
 
@@ -41,6 +41,9 @@ internal class TrainingPurchasesService(
         getConnection().use { connection ->
             connection.createStatement().use { statement ->
                 statement.executeUpdate(CREATE_TABLE)
+                statement.executeUpdate(
+                    "CREATE INDEX IF NOT EXISTS training_purchases_relationship_idx ON training_purchases(relationships_id)"
+                )
             }
         }
     }

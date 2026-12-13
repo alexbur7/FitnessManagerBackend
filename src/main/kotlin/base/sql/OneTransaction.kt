@@ -4,12 +4,13 @@ import io.ktor.server.application.*
 import ru.alexbur.backend.db.getConnection
 import java.sql.Connection
 
-fun Application.transaction(action: (Connection) -> Unit) {
+fun <T> Application.transaction(action: (Connection) -> T): T {
     getConnection(embedded = false).use { connection ->
         try {
             connection.autoCommit = false
-            action(connection)
+            val result = action(connection)
             connection.commit()
+            return result
         } catch (e: Throwable) {
             connection.rollback()
             throw e

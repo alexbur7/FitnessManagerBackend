@@ -5,6 +5,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class RelationshipClientsResponse(
-    @SerialName("total_count") val totalCount: Int,
+    @SerialName("total") val totalCount: Int,
     @SerialName("clients") val clients: List<ClientProfileResponse>,
 )

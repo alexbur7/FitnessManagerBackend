@@ -43,6 +43,7 @@ class LinkingService(
         getConnection().use { connection ->
             connection.createStatement().use { statement ->
                 statement.executeUpdate(CREATE_TABLE)
+                connection.initializeInvitations()
             }
         }
     }

@@ -18,6 +18,7 @@ import ru.alexbur.backend.history_weight.models.response.HistoryWeightResponse
 import ru.alexbur.backend.history_weight.models.response.HistoryWeightsResponse
 import ru.alexbur.backend.history_weight.service.HistoryWeight
 import ru.alexbur.backend.history_weight.service.HistoryWeightService
+import ru.alexbur.backend.mobile.fail
 import ru.alexbur.backend.relationships.service.RelationshipsService
 
 internal fun Application.configureHistoryWeightRouting(
@@ -30,13 +31,16 @@ internal fun Application.configureHistoryWeightRouting(
         authenticate("auth-jwt") {
             put("/history-weight/{id}") {
                 val userId = call.getUserId() ?: return@put
-                val id = call.parameters["id"]?.toLong()
+                val id = call.parameters["id"]?.toLongOrNull()
                 val historyWeight = getHistoryWeight(id, service) ?: return@put
                 if (!relationshipsService.hasRelationship(coachId = userId, clientId = historyWeight.clientId)) {
                     call.respond(HttpStatusCode.Forbidden, createBadRequestError(FitnessManagerErrors.EDITING_IS_PROHIBITED))
                     return@put
                 }
                 val request = call.receive<HistoryWeightUpdateRequest>()
+                if (request.weightGm !in 100..999_900) {
+                    fail(422, "INVALID_MEASUREMENT", "Укажите вес от 0,1 до 999,9 кг.")
+                }
                 val isUpdated = service.update(historyWeight.id, request.weightGm)
                 if (!isUpdated) {
                     call.respond(
@@ -52,7 +56,7 @@ internal fun Application.configureHistoryWeightRouting(
 
             delete("/history-weight/{id}") {
                 val userId = call.getUserId() ?: return@delete
-                val id = call.parameters["id"]?.toLong()
+                val id = call.parameters["id"]?.toLongOrNull()
                 val historyWeight = getHistoryWeight(id, service) ?: return@delete
                 if (!relationshipsService.hasRelationship(coachId = userId, clientId = historyWeight.clientId)) {
                     call.respond(HttpStatusCode.Forbidden, createBadRequestError(FitnessManagerErrors.EDITING_IS_PROHIBITED))
@@ -71,7 +75,7 @@ internal fun Application.configureHistoryWeightRouting(
 
             get("/history-weight/{clientId}") {
                 val userId = call.getUserId() ?: return@get
-                val id = call.parameters["clientId"]?.toLong()
+                val id = call.parameters["clientId"]?.toLongOrNull()
                 if (id == null) {
                     call.respond(HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.UNKNOWN_ID))
                     return@get

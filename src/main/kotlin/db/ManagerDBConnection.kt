@@ -3,10 +3,11 @@ package ru.alexbur.backend.db
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.application.*
+import io.ktor.util.AttributeKey
 import java.sql.Connection
 import java.sql.DriverManager
 
-private var dataSource: HikariDataSource? = null
+private val poolKey = AttributeKey<HikariDataSource>("manager-database")
 
 fun Application.initConnectionPool() {
     val url = environment.config.property("postgres.url").getString()
@@ -23,8 +24,9 @@ fun Application.initConnectionPool() {
         idleTimeout = 600_000
         maxLifetime = 1_800_000
     }
-    dataSource = HikariDataSource(config)
-    log.info("Connection pool initialized for $url")
+    val pool = HikariDataSource(config)
+    attributes.put(poolKey, pool)
+    monitor.subscribe(ApplicationStopped) { pool.close() }
 }
 
 fun Application.getConnection(embedded: Boolean): Connection {
@@ -32,5 +34,5 @@ fun Application.getConnection(embedded: Boolean): Connection {
         log.info("Using embedded H2 database for testing")
         return DriverManager.getConnection("jdbc:h2:mem:test;DB_CLOSE_DELAY=-1", "root", "")
     }
-    return dataSource?.connection ?: error("Connection pool is not initialized. Call initConnectionPool() first.")
+    return attributes[poolKey].connection
 }

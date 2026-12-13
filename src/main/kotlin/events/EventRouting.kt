@@ -6,55 +6,35 @@ import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import ru.alexbur.backend.base.errors.FitnessManagerErrors
 import ru.alexbur.backend.base.errors.createBadRequestError
 import ru.alexbur.backend.base.success.toSuccess
 import ru.alexbur.backend.base.utils.getUserId
+import ru.alexbur.backend.di.BaseModule
 import ru.alexbur.backend.events.mapper.EventMapper
 import ru.alexbur.backend.events.models.request.EventCreateRequest
 import ru.alexbur.backend.events.models.request.EventGetByTimeRequest
 import ru.alexbur.backend.events.models.response.EventByTimeResponse
 import ru.alexbur.backend.events.models.response.EventResponse
+import ru.alexbur.backend.events.service.CalendarService
 import ru.alexbur.backend.events.service.Event
 import ru.alexbur.backend.events.service.EventService
-import ru.alexbur.backend.relationships.service.RelationshipsService
+import ru.alexbur.backend.mobile.invalid
+import ru.alexbur.backend.mobile.mobile
+import ru.alexbur.backend.profile.data.ProfileType
+import java.time.DateTimeException
 
 internal fun Application.configureEventRouting(
     mapper: EventMapper,
-    relationshipsService: RelationshipsService,
     eventService: EventService
 ) {
     routing {
         authenticate("auth-jwt") {
             post("/event/create") {
-                val coachId = call.getUserId() ?: return@post
-                val request = call.receive<EventCreateRequest>()
-                if (request.startTime >= request.endTime) {
-                    call.respond(
-                        HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.INVALID_END_TIME)
-                    )
-                    return@post
-                }
-                if (!relationshipsService.isCoachOfRelationship(coachId = coachId, relationshipsId = request.relationshipId)) {
-                    call.respond(HttpStatusCode.Forbidden, createBadRequestError(FitnessManagerErrors.UNKNOWN_CLIENT_CARD))
-                    return@post
-                }
-                val hasActivities = eventService.hasActivities(
-                    startTime = request.startTime,
-                    endTime = request.endTime,
-                    relationshipId = request.relationshipId
-                )
-                if (hasActivities) {
-                    call.respond(
-                        HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.ERROR_CREATE_SPORT_ACTIVITY)
-                    )
-                    return@post
-                }
-
-                val id = eventService.create(mapper.map(request))
-                val data = getEvent(eventService, id, coachId) ?: return@post
-                sendEventResponse(mapper, data)
+                call.saveEvent(mapper)
             }
 
             post("/event/get-by-time") {
@@ -73,7 +53,7 @@ internal fun Application.configureEventRouting(
 
             get("/event/{id}") {
                 val userId = call.getUserId() ?: return@get
-                val id = call.parameters["id"]?.toLong()
+                val id = call.parameters["id"]?.toLongOrNull()
                 if (id == null) {
                     call.respond(HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.UNKNOWN_ID))
                     return@get
@@ -83,25 +63,13 @@ internal fun Application.configureEventRouting(
             }
 
             put("/event/{id}") {
-                val userId = call.getUserId() ?: return@put
-                val request = call.receive<EventCreateRequest>()
-                val id = call.parameters["id"]?.toLong()
-                if (id == null) {
-                    call.respond(HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.UNKNOWN_ID))
-                    return@put
-                }
-                val isUpdate = eventService.update(id = id, activity = mapper.map(request), coachId = userId)
-                if (!isUpdate) {
-                    call.respond(HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.ERROR_UPDATE))
-                    return@put
-                }
-                val data = getEvent(eventService, id, userId) ?: return@put
-                sendEventResponse(mapper, data)
+                val id = call.parameters["id"]?.toLongOrNull() ?: invalid("Проверьте номер тренировки.")
+                call.saveEvent(mapper, id)
             }
 
             delete("/event/{id}") {
                 val userId = call.getUserId() ?: return@delete
-                val id = call.parameters["id"]?.toLong()
+                val id = call.parameters["id"]?.toLongOrNull()
                 if (id == null) {
                     call.respond(HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.UNKNOWN_ID))
                     return@delete
@@ -133,4 +101,20 @@ private suspend fun RoutingContext.getEvent(
         return null
     }
     return data
+}
+
+private suspend fun RoutingCall.saveEvent(mapper: EventMapper, editId: Long? = null) {
+    mobile(ProfileType.COACH) { db, me, body ->
+        val request = try {
+            BaseModule.json.decodeFromJsonElement<EventCreateRequest>(body)
+        } catch (_: SerializationException) {
+            invalid("Проверьте параметры тренировки.")
+        } catch (_: DateTimeException) {
+            invalid("Проверьте дату и время тренировки.")
+        }
+        val item = mapper.map(request)
+        val id = CalendarService(db, me).save(listOf(item), "Тренировка", editId).single()
+        val event = Event(id, item.startTime, item.endTime, item.isCancelled, item.comment, item.relationshipId)
+        BaseModule.json.encodeToJsonElement(mapper.map(event))
+    }
 }

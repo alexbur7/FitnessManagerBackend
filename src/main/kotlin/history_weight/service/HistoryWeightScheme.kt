@@ -31,10 +31,18 @@ class HistoryWeightService(
 ) {
 
     companion object {
-        private const val CREATE_TABLE =
-            "CREATE TABLE IF NOT EXISTS HISTORY_WEIGHT (id SERIAL PRIMARY KEY, weight_gm INT NOT NULL, " +
-                    "client_id INT NOT NULL, date TIMESTAMP NOT NULL);"
-        private const val INSERT = "INSERT INTO HISTORY_WEIGHT (weight_gm, client_id, date) VALUES (?, ?, ?);"
+        private const val CREATE_TABLE = """
+            CREATE TABLE IF NOT EXISTS HISTORY_WEIGHT (
+                id SERIAL PRIMARY KEY,
+                weight_gm INT NOT NULL,
+                client_id INT NOT NULL REFERENCES USERS(id),
+                date TIMESTAMP NOT NULL,
+                measurement_date DATE NOT NULL,
+                UNIQUE (client_id, measurement_date)
+            )
+        """
+        private const val INSERT =
+            "INSERT INTO HISTORY_WEIGHT (weight_gm, client_id, date, measurement_date) VALUES (?, ?, ?, ?)"
         private const val SELECT_BY_ID = "SELECT * FROM HISTORY_WEIGHT WHERE id = ?"
         private const val UPDATE = "UPDATE HISTORY_WEIGHT SET weight_gm = ? WHERE id = ?"
         private const val DELETE = "DELETE FROM HISTORY_WEIGHT WHERE id = ?"
@@ -53,6 +61,7 @@ class HistoryWeightService(
             statement.setInt(1, data.weightGm)
             statement.setLong(2, data.clientId)
             statement.setTimestamp(3, data.date)
+            statement.setObject(4, data.date.toLocalDateTime().toLocalDate())
             statement.executeUpdate()
             val generatedKeys = statement.generatedKeys
             return if (generatedKeys.next()) {

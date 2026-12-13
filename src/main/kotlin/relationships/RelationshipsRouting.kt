@@ -5,20 +5,29 @@ import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import java.time.LocalDate
+import java.time.Period
+import kotlinx.serialization.json.encodeToJsonElement
 import relationships.models.response.ClientProfileResponse
 import relationships.models.response.CoachProfileResponse
 import relationships.models.response.RelationshipClientsResponse
 import relationships.models.response.RelationshipCoachesResponse
+import relationships.models.response.RelationshipTrainersResponse
+import relationships.models.response.TrainerProfileResponse
 import ru.alexbur.backend.base.errors.FitnessManagerErrors
 import ru.alexbur.backend.base.errors.createBadRequestError
 import ru.alexbur.backend.base.success.toSuccess
 import ru.alexbur.backend.base.utils.DEFAULT_LIMIT
 import ru.alexbur.backend.base.utils.DEFAULT_OFFSET
 import ru.alexbur.backend.base.utils.getUserId
-import ru.alexbur.backend.profile.data.ProfileType
+import ru.alexbur.backend.di.BaseModule
 import ru.alexbur.backend.events.service.EventService
+import ru.alexbur.backend.mobile.*
+import ru.alexbur.backend.profile.data.ProfileType
 import ru.alexbur.backend.profile.service.ProfileService
+import ru.alexbur.backend.relationships.service.RelationshipRow
 import ru.alexbur.backend.relationships.service.RelationshipsService
+import ru.alexbur.backend.relationships.service.relationships
 
 internal fun Application.configureRelationshipsRouting(
     service: RelationshipsService,
@@ -28,37 +37,47 @@ internal fun Application.configureRelationshipsRouting(
     routing {
         authenticate("auth-jwt") {
             get("/relationships/clients") {
-                val coachId = call.getUserId() ?: return@get
-                val typeProfile = profileService.getTypeProfile(coachId)
-                if (typeProfile != ProfileType.COACH) {
-                    call.respond(
-                        HttpStatusCode.Forbidden,
-                        createBadRequestError(FitnessManagerErrors.INVALID_PROFILE_TYPE_COACH)
+                val params = call.request.queryParameters
+                call.mobile(ProfileType.COACH) { db, me, _ ->
+                    val page = db.relationships(
+                        me.id, me.role, query = params["query"].orEmpty(),
+                        limit = params.limit(), offset = params.offset(),
                     )
-                    return@get
+                    BaseModule.json.encodeToJsonElement(
+                        RelationshipClientsResponse(page.total, page.rows.map { it.client() })
+                    )
                 }
-                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: DEFAULT_LIMIT
-                val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: DEFAULT_OFFSET
-                val result = service.getClientsByCoachId(coachId = coachId, limit = limit, offset = offset)
-                val clientIds = result.clients.map { it.clientId }
-                val relationshipIds = result.clients.map { it.relationshipId }
-                val profiles = profileService.getProfilesByUserIds(userIds = clientIds)
-                val remainingCounts = eventService.getRemainingCountsByRelationshipIds(relationshipIds = relationshipIds)
-                call.respond(
-                    HttpStatusCode.OK,
-                    RelationshipClientsResponse(
-                        totalCount = result.totalCount,
-                        clients = result.clients.map { client ->
-                            val profile = profiles[client.clientId]
-                            ClientProfileResponse(
-                                relationshipId = client.relationshipId,
-                                firstName = profile?.firstName,
-                                lastName = profile?.lastName,
-                                remainingCount = remainingCounts.getOrDefault(key = client.relationshipId, defaultValue = 0),
-                            )
-                        },
-                    ).toSuccess(RelationshipClientsResponse.serializer())
-                )
+            }
+
+            get("/relationships/clients/{relationships_id}") {
+                val id = call.parameters["relationships_id"]
+                call.mobile(ProfileType.COACH) { db, me, _ ->
+                    val row = db.relationships(me.id, me.role, relationshipId(id)).rows.singleOrNull()
+                        ?: relationshipMissing(me.role)
+                    BaseModule.json.encodeToJsonElement(row.client(LocalDate.now(me.zone)))
+                }
+            }
+
+            get("/relationships/trainers") {
+                val params = call.request.queryParameters
+                call.mobile(ProfileType.CLIENT) { db, me, _ ->
+                    val page = db.relationships(
+                        me.id, me.role, query = params["query"].orEmpty(),
+                        limit = params.limit(), offset = params.offset(),
+                    )
+                    BaseModule.json.encodeToJsonElement(
+                        RelationshipTrainersResponse(page.total, page.rows.map { it.trainer() })
+                    )
+                }
+            }
+
+            get("/relationships/trainers/{relationships_id}") {
+                val id = call.parameters["relationships_id"]
+                call.mobile(ProfileType.CLIENT) { db, me, _ ->
+                    val row = db.relationships(me.id, me.role, relationshipId(id)).rows.singleOrNull()
+                        ?: relationshipMissing(me.role)
+                    BaseModule.json.encodeToJsonElement(row.trainer(detail = true))
+                }
             }
 
             get("/relationships/coaches") {
@@ -90,4 +109,52 @@ internal fun Application.configureRelationshipsRouting(
             }
         }
     }
+}
+
+private fun Parameters.limit(): Int = get("limit")?.let {
+    it.toIntOrNull()?.takeIf { n -> n > 0 } ?: invalid("Размер страницы должен быть положительным целым числом.")
+} ?: DEFAULT_LIMIT
+
+private fun Parameters.offset(): Int = get("offset")?.let {
+    it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: invalid("Смещение должно быть целым числом от нуля.")
+} ?: DEFAULT_OFFSET
+
+internal fun RelationshipRow.client(today: LocalDate? = null): ClientProfileResponse {
+    val detail = today != null
+    if (detail) {
+        val missing = buildList {
+            if (firstName.isNullOrBlank()) add("имя")
+            if (lastName.isNullOrBlank()) add("фамилия")
+            if (birthDate == null) add("дата рождения")
+            if (heightCm == null) add("рост")
+            if (weightGrams == null) add("вес")
+        }
+        if (missing.isNotEmpty()) {
+            fail(400, "CLIENT_PROFILE_INCOMPLETE", "В карточке клиента не хватает данных: ${missing.joinToString()}.")
+        }
+    }
+    return ClientProfileResponse(
+        publicRelationshipId(id), firstName.orEmpty(), lastName.orEmpty(), remaining,
+        status = when {
+            remaining <= 5 -> if (detail) "Пора предложить продление!" else "Мало"
+            !detail && remaining >= 20 -> "Новый"
+            else -> null
+        },
+        weightKg = if (detail) weightGrams?.div(1000.0) else null,
+        heightCm = if (detail) heightCm else null,
+        age = if (today != null) Period.between(birthDate, today).years else null,
+        since = if (detail) since.toString() else null,
+    )
+}
+
+internal fun RelationshipRow.trainer(detail: Boolean = false): TrainerProfileResponse {
+    if (detail && (firstName.isNullOrBlank() || lastName.isNullOrBlank())) {
+        fail(400, "TRAINER_PROFILE_INCOMPLETE", "Тренер ещё не указал имя и фамилию для карточки.")
+    }
+    return TrainerProfileResponse(
+        publicRelationshipId(id), firstName.orEmpty(), lastName.orEmpty(), completed,
+        since = if (detail) since.toString() else null,
+        remaining = if (detail) remaining else null,
+        status = if (detail && remaining <= 5) "Пора продлить!" else null,
+    )
 }

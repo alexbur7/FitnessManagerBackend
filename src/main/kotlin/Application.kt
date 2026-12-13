@@ -2,11 +2,13 @@ package ru.alexbur.backend
 
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.auth.UnauthorizedResponse
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.requestvalidation.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
+import relationships.configureRelationshipsRouting
 import ru.alexbur.backend.auth.configureLoginRouting
 import ru.alexbur.backend.auth.configureSecurity
 import ru.alexbur.backend.auth.service.AuthService
@@ -18,17 +20,21 @@ import ru.alexbur.backend.db.getConnection
 import ru.alexbur.backend.db.initConnectionPool
 import ru.alexbur.backend.di.BaseModule
 import ru.alexbur.backend.di.MappersModule
+import ru.alexbur.backend.events.configureCalendarRouting
 import ru.alexbur.backend.events.configureEventRouting
 import ru.alexbur.backend.events.service.EventService
 import ru.alexbur.backend.history_weight.configureHistoryWeightRouting
+import ru.alexbur.backend.history_weight.configureProgressRouting
 import ru.alexbur.backend.history_weight.service.HistoryWeightService
+import ru.alexbur.backend.linking.configureInvitationsRouting
 import ru.alexbur.backend.linking.configureLinkingRouting
 import ru.alexbur.backend.linking.service.LinkingService
+import ru.alexbur.backend.mobile.ApiFailure
+import ru.alexbur.backend.mobile.createReceipts
 import ru.alexbur.backend.plugins.configureMonitoring
 import ru.alexbur.backend.plugins.configureSerialization
 import ru.alexbur.backend.profile.configureProfileRouting
 import ru.alexbur.backend.profile.service.ProfileService
-import relationships.configureRelationshipsRouting
 import ru.alexbur.backend.relationships.service.RelationshipsService
 import ru.alexbur.backend.training_purchases.configureTrainingPurchasesRouting
 import training_purchases.service.TrainingPurchasesService
@@ -43,6 +49,16 @@ fun main(args: Array<String>) {
 
 fun Application.module() {
     install(StatusPages) {
+        // Keep Ktor's Bearer challenge and provide the same error envelope as other protected routes.
+        status(HttpStatusCode.Unauthorized) { status ->
+            if (content is UnauthorizedResponse) {
+                content.headers[HttpHeaders.WWWAuthenticate]?.let { call.response.header(HttpHeaders.WWWAuthenticate, it) }
+                call.respond(status, createBadRequestError("UNAUTHORIZED", "Для доступа войдите в приложение заново."))
+            }
+        }
+        exception<ApiFailure> { call, error ->
+            call.respond(HttpStatusCode.fromValue(error.status), createBadRequestError(error.code, error.message))
+        }
         exception<RequestValidationException> { call, cause ->
             call.respond(
                 HttpStatusCode.BadRequest,
@@ -55,9 +71,10 @@ fun Application.module() {
 
     val historyWeightMapper = MappersModule.provideHistoryWeightMapper()
 
+    val userService = UserService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
+    getConnection(embedded = false).use { it.createReceipts() }
     val relationshipsService = RelationshipsService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val linkingService = LinkingService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
-    val userService = UserService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val eventService = EventService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val authService = AuthService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val sessionService = SessionService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
@@ -69,10 +86,13 @@ fun Application.module() {
     configureMonitoring()
     setupValidators()
     configureLoginRouting(BaseModule.provideJwtGenerator(this), userService, authService, sessionService)
-    configureEventRouting(MappersModule.provideSportActivityMapper(), relationshipsService, eventService)
+    configureEventRouting(MappersModule.provideSportActivityMapper(), eventService)
+    configureCalendarRouting()
+    configureInvitationsRouting()
+    configureProgressRouting()
     configureRelationshipsRouting(relationshipsService, profileService, eventService)
     configureLinkingRouting(linkingService, relationshipsService, userService, BaseModule.dispatcherProvider)
     configureHistoryWeightRouting(historyWeightService, relationshipsService, historyWeightMapper)
-    configureProfileRouting(profileService)
+    configureProfileRouting()
     configureTrainingPurchasesRouting(trainingPurchasesService, relationshipsService, profileService)
 }

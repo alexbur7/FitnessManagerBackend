@@ -4,7 +4,6 @@ import kotlinx.coroutines.withContext
 import ru.alexbur.backend.base.utils.DispatcherProvider
 import java.sql.Connection
 import java.sql.PreparedStatement
-import java.sql.Statement
 import java.sql.Timestamp
 
 data class EventCreate(
@@ -29,29 +28,31 @@ class EventService(
     private val getConnection: () -> Connection,
 ) {
     companion object {
-        private const val CREATE_TABLE =
-            "CREATE TABLE IF NOT EXISTS EVENTS (id SERIAL PRIMARY KEY, " +
-                    "start_time TIMESTAMP NOT NULL, " +
-                    "end_time TIMESTAMP NOT NULL, is_cancelled BOOLEAN DEFAULT FALSE, " +
-                    "comment TEXT, relationship_id BIGINT NOT NULL);"
-        private const val INSERT = "INSERT INTO EVENTS (start_time, end_time, comment, relationship_id, is_cancelled) VALUES (?, ?, ?, ?, ?);"
+        private const val CREATE_TABLE = """
+            CREATE TABLE IF NOT EXISTS events (
+                id SERIAL PRIMARY KEY,
+                start_time TIMESTAMP WITH TIME ZONE NOT NULL,
+                end_time TIMESTAMP WITH TIME ZONE NOT NULL,
+                is_cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+                comment TEXT,
+                relationship_id BIGINT NOT NULL REFERENCES relationships(id),
+                title TEXT NOT NULL DEFAULT 'Тренировка' CHECK (TRIM(title) <> ''),
+                CHECK (end_time > start_time)
+            )
+        """
         private const val SELECT_BY_ID =
             "SELECT e.id, e.relationship_id, e.start_time, e.end_time, e.is_cancelled, e.comment " +
                     "FROM EVENTS e " +
                     "JOIN RELATIONSHIPS r ON r.id = e.relationship_id " +
-                    "WHERE e.id = ? AND r.coach_id = ?;"
+                    "WHERE e.id = ? AND r.coach_id = ? AND NOT r.is_deleted;"
         private const val SELECT_BY_TIME =
             "SELECT e.id, e.relationship_id, e.start_time, e.end_time, e.is_cancelled, e.comment " +
                     "FROM EVENTS e " +
                     "JOIN RELATIONSHIPS r ON r.id = e.relationship_id " +
-                    "WHERE r.coach_id = ? AND e.start_time >= ? AND e.end_time <= ?;"
+                    "WHERE r.coach_id = ? AND NOT r.is_deleted AND e.start_time >= ? AND e.end_time <= ?;"
 
-        private const val SELECT_BY_TIME_WITH_RELATIONSHIP_ID = "SELECT id FROM EVENTS WHERE relationship_id = ? AND start_time < ? AND end_time > ?;"
-        private const val UPDATE =
-            "UPDATE EVENTS SET start_time = ?, end_time = ?, comment = ?, relationship_id = ?, is_cancelled = ? " +
-                    "WHERE id = ? AND relationship_id IN (SELECT id FROM RELATIONSHIPS WHERE coach_id = ?)"
         private const val DELETE =
-            "DELETE FROM EVENTS WHERE id = ? AND relationship_id IN (SELECT id FROM RELATIONSHIPS WHERE coach_id = ?)"
+            "DELETE FROM EVENTS WHERE id = ? AND relationship_id IN (SELECT id FROM RELATIONSHIPS WHERE coach_id = ? AND NOT is_deleted)"
 
         private const val SELECT_REMAINING_BY_RELATIONSHIP_IDS = """
             SELECT COALESCE(tp.relationships_id, e.relationship_id) AS relationship_id,
@@ -74,24 +75,11 @@ class EventService(
         getConnection().use { connection ->
             connection.createStatement().use { statement ->
                 statement.executeUpdate(CREATE_TABLE)
-            }
-        }
-    }
-
-    suspend fun create(activity: EventCreate): Long = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS).use { statement: PreparedStatement ->
-                statement.setTimestamp(1, activity.startTime)
-                statement.setTimestamp(2, activity.endTime)
-                statement.setString(3, activity.comment)
-                statement.setLong(4, activity.relationshipId)
-                statement.setBoolean(5, activity.isCancelled)
-                statement.executeUpdate()
-                val generatedKeys = statement.generatedKeys
-                return@withContext if (generatedKeys.next()) {
-                    generatedKeys.getLong(1)
-                } else {
-                    throw IllegalStateException("Unknown error")
+                if (connection.metaData.databaseProductName == "PostgreSQL") {
+                    statement.executeUpdate(
+                        "CREATE INDEX IF NOT EXISTS events_active_schedule_idx " +
+                            "ON events(relationship_id, start_time, id) WHERE is_cancelled = FALSE"
+                    )
                 }
             }
         }
@@ -157,39 +145,6 @@ class EventService(
                     )
                 }
                 result.toList()
-            }
-        }
-    }
-
-    suspend fun hasActivities(
-        startTime: Timestamp,
-        endTime: Timestamp,
-        relationshipId: Long,
-    ): Boolean = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(SELECT_BY_TIME_WITH_RELATIONSHIP_ID).use { statement: PreparedStatement ->
-                statement.setLong(1, relationshipId)
-                statement.setTimestamp(2, endTime)
-                statement.setTimestamp(3, startTime)
-                val resultSet = statement.executeQuery()
-
-                resultSet.next()
-            }
-        }
-    }
-
-    suspend fun update(id: Long, activity: EventCreate, coachId: Long): Boolean = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(UPDATE, Statement.RETURN_GENERATED_KEYS).use { statement: PreparedStatement ->
-                statement.setTimestamp(1, activity.startTime)
-                statement.setTimestamp(2, activity.endTime)
-                statement.setString(3, activity.comment)
-                statement.setLong(4, activity.relationshipId)
-                statement.setBoolean(5, activity.isCancelled)
-                statement.setLong(6, id)
-                statement.setLong(7, coachId)
-                val updatedCount = statement.executeUpdate()
-                updatedCount > 0
             }
         }
     }

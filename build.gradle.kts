@@ -40,3 +40,9 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit)
 }
+
+tasks.test {
+    val postgresIntegration = !System.getenv("FM_TEST_JDBC").isNullOrBlank()
+    inputs.property("postgresIntegration", postgresIntegration)
+    if (postgresIntegration) outputs.upToDateWhen { false }
+}

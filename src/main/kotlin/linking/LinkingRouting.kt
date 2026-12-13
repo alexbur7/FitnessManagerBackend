@@ -6,26 +6,27 @@ import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import java.security.SecureRandom
 import kotlinx.coroutines.withContext
 import ru.alexbur.backend.auth.service.UserInfo
 import ru.alexbur.backend.auth.service.UserService
 import ru.alexbur.backend.base.errors.FitnessManagerErrors
 import ru.alexbur.backend.base.errors.createBadRequestError
+import ru.alexbur.backend.base.sql.transaction
 import ru.alexbur.backend.base.success.toSuccess
 import ru.alexbur.backend.base.utils.DispatcherProvider
 import ru.alexbur.backend.base.utils.compareTimeWithCurrent
 import ru.alexbur.backend.base.utils.getCurrentTimestamp
 import ru.alexbur.backend.base.utils.getUserId
-import ru.alexbur.backend.db.getConnection
 import ru.alexbur.backend.linking.models.request.LinkingConnectRequest
 import ru.alexbur.backend.linking.models.request.LinkingCreateRequest
 import ru.alexbur.backend.linking.models.response.LinkingInfoResponse
 import ru.alexbur.backend.linking.service.LinkingCreate
 import ru.alexbur.backend.linking.service.LinkingInfo
 import ru.alexbur.backend.linking.service.LinkingService
+import ru.alexbur.backend.mobile.fail
 import ru.alexbur.backend.relationships.service.RelationshipCreate
 import ru.alexbur.backend.relationships.service.RelationshipsService
-import java.security.SecureRandom
 
 internal const val LINKING_CODE_LENGTH = 8
 private const val EXPIRED_LINKING_CODE_HOUR = 24L
@@ -69,7 +70,7 @@ internal fun Application.configureLinkingRouting(
                 val request = call.receive<LinkingConnectRequest>()
 
                 val linkingInfo = linkingService.readByCode(request.code)
-                if (linkingInfo == null) {
+                if (linkingInfo == null || userId != linkingInfo.clientId || userId == linkingInfo.coachId) {
                     call.respond(
                         HttpStatusCode.BadRequest,
                         createBadRequestError(FitnessManagerErrors.UNKNOWN_LINKING_CODE)
@@ -106,14 +107,11 @@ private suspend fun Application.bind(
     linkingService: LinkingService,
     dispatcherProvider: DispatcherProvider,
 ) {
-    relationshipsService.create(
-        RelationshipCreate(
-            coachId = linkingInfo.coachId,
-            clientId = userInfo.userId,
-        )
-    )
     withContext(dispatcherProvider.io()) {
-        getConnection(embedded = false).use { connection ->
+        transaction { connection ->
+            relationshipsService.create(
+                RelationshipCreate(coachId = linkingInfo.coachId, clientId = userInfo.userId), connection
+            ) ?: fail(409, "ALREADY_CONNECTED", "Тренер уже добавлен.")
             linkingService.delete(linkingInfo.id, connection)
         }
     }

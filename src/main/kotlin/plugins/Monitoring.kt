@@ -1,8 +1,9 @@
 package ru.alexbur.backend.plugins
 
-import io.ktor.server.application.*
-import io.ktor.server.plugins.calllogging.*
-import io.ktor.server.request.*
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.request.path
 import org.slf4j.event.Level
 
 fun Application.configureMonitoring() {

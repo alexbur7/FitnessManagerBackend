@@ -11,4 +11,7 @@ internal data class ProgressResponse(
 )
 
 @Serializable
-internal data class MeasurementResponse(val date: String, val tenths: Int)
+internal data class MeasurementResponse(
+    val date: String,
+    val tenths: Int,
+)

@@ -6,5 +6,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class HistoryWeightUpdateRequest(
     @SerialName("weight_gm")
-    val weightGm: Int
+    val weightGm: Int,
 )

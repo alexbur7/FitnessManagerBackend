@@ -1,12 +1,23 @@
 package ru.alexbur.backend
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.*
-import io.ktor.client.statement.*
-import io.ktor.http.*
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
 import io.ktor.server.config.MapApplicationConfig
 import io.ktor.server.testing.testApplication
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume.assumeTrue
 import ru.alexbur.backend.auth.jwt.JwtHelper
 import ru.alexbur.backend.auth.jwt.generateAccessToken
@@ -80,7 +91,9 @@ internal fun fixtureTest(
 }
 
 internal class MobileFixture(
-    private val http: HttpClient, private val db: Connection, private val jwt: JwtHelper
+    private val http: HttpClient,
+    private val db: Connection,
+    private val jwt: JwtHelper,
 ) {
     val coach = 1L
     val clientId = 2L
@@ -89,10 +102,14 @@ internal class MobileFixture(
     val rel = 1L
 
     fun seed() {
-        sql("""INSERT INTO users(email) VALUES ('coach@example.com'),('client@example.com'),('other-coach@example.com'),('other-client@example.com')""")
-        sql("""INSERT INTO profile(user_id, type_profile, first_name, second_name, date_birthday,
+        sql(
+            """INSERT INTO users(email) VALUES ('coach@example.com'),('client@example.com'),('other-coach@example.com'),('other-client@example.com')""",
+        )
+        sql(
+            """INSERT INTO profile(user_id, type_profile, first_name, second_name, date_birthday,
             specialty, experience_years, height_cm)
-            SELECT id, MOD(id,2), 'Иван', 'Иванов', DATE '1990-01-01', 'Бег', 5, 172 FROM users""")
+            SELECT id, MOD(id,2), 'Иван', 'Иванов', DATE '1990-01-01', 'Бег', 5, 172 FROM users""",
+        )
         sql("INSERT INTO relationships(coach_id,client_id) VALUES ($coach,$clientId)")
     }
 
@@ -102,24 +119,33 @@ internal class MobileFixture(
 
     fun number(query: String): Long = value(query)!!.toLong()
 
-    fun value(query: String): String? = db.createStatement().use { stmt ->
-        stmt.executeQuery(query).use { rows ->
-            check(rows.next())
-            rows.getString(1)
+    fun value(query: String): String? =
+        db.createStatement().use { stmt ->
+            stmt.executeQuery(query).use { rows ->
+                check(rows.next())
+                rows.getString(1)
+            }
         }
-    }
 
-    fun seedEmailChallenge(delivery: EmailOtpDelivery, email: String, code: String): String {
+    fun seedEmailChallenge(
+        delivery: EmailOtpDelivery,
+        email: String,
+        code: String,
+    ): String {
         val id = UUID.randomUUID()
         check(db.reserveEmailOtp(email, id))
         check(db.activateEmailOtp(id, delivery.codeMac(id, code)))
         return id.toString()
     }
 
-    suspend fun refresh(token: String, userAgent: String? = null): HttpResponse = http.post("/login/refresh") {
-        bearerAuth(token)
-        if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
-    }
+    suspend fun refresh(
+        token: String,
+        userAgent: String? = null,
+    ): HttpResponse =
+        http.post("/login/refresh") {
+            bearerAuth(token)
+            if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
+        }
 
     suspend fun request(
         methodPath: String,
@@ -140,7 +166,11 @@ internal class MobileFixture(
         }
 
     suspend fun api(
-        methodPath: String, user: Long?, body: String? = null, key: String? = null, status: Int = 200
+        methodPath: String,
+        user: Long?,
+        body: String? = null,
+        key: String? = null,
+        status: Int = 200,
     ): JsonObject {
         val response = request(methodPath, user, body, key)
         assertEquals(status, response.status.value, methodPath)
@@ -149,8 +179,18 @@ internal class MobileFixture(
         val success = status in 200..299
         val value = result.getValue(if (success) "data" else "error").jsonObject
         if (!success) {
-            assertTrue(value.getValue("code").jsonPrimitive.content.isNotBlank())
-            assertTrue(value.getValue("message").jsonPrimitive.content.isNotBlank())
+            assertTrue(
+                value
+                    .getValue("code")
+                    .jsonPrimitive.content
+                    .isNotBlank(),
+            )
+            assertTrue(
+                value
+                    .getValue("message")
+                    .jsonPrimitive.content
+                    .isNotBlank(),
+            )
         }
         return value
     }

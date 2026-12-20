@@ -21,7 +21,6 @@ internal class TrainingPurchasesService(
     private val dispatcherProvider: DispatcherProvider,
     private val getConnection: () -> Connection,
 ) {
-
     companion object {
         private const val CREATE_TABLE =
             "CREATE TABLE IF NOT EXISTS TRAINING_PURCHASES (" +
@@ -42,31 +41,32 @@ internal class TrainingPurchasesService(
             connection.createStatement().use { statement ->
                 statement.executeUpdate(CREATE_TABLE)
                 statement.executeUpdate(
-                    "CREATE INDEX IF NOT EXISTS training_purchases_relationship_idx ON training_purchases(relationships_id)"
+                    "CREATE INDEX IF NOT EXISTS training_purchases_relationship_idx ON training_purchases(relationships_id)",
                 )
             }
         }
     }
 
-    suspend fun create(data: TrainingPurchaseCreate): TrainingPurchase = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(INSERT).use { statement ->
-                statement.setLong(1, data.relationshipsId)
-                statement.setInt(2, data.eventCounts)
-                val resultSet = statement.executeQuery()
-                if (resultSet.next()) {
-                    TrainingPurchase(
-                        id = resultSet.getLong("id"),
-                        relationshipsId = data.relationshipsId,
-                        eventCounts = data.eventCounts,
-                        purchaseDate = resultSet.getTimestamp("purchase_date"),
-                    )
-                } else {
-                    throw IllegalStateException("INSERT INTO TRAINING_PURCHASES returned no rows")
+    suspend fun create(data: TrainingPurchaseCreate): TrainingPurchase =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(INSERT).use { statement ->
+                    statement.setLong(1, data.relationshipsId)
+                    statement.setInt(2, data.eventCounts)
+                    val resultSet = statement.executeQuery()
+                    if (resultSet.next()) {
+                        TrainingPurchase(
+                            id = resultSet.getLong("id"),
+                            relationshipsId = data.relationshipsId,
+                            eventCounts = data.eventCounts,
+                            purchaseDate = resultSet.getTimestamp("purchase_date"),
+                        )
+                    } else {
+                        throw IllegalStateException("INSERT INTO TRAINING_PURCHASES returned no rows")
+                    }
                 }
             }
         }
-    }
 
     suspend fun getByRelationshipId(relationshipsId: Long): List<TrainingPurchase> =
         withContext(dispatcherProvider.io()) {
@@ -82,7 +82,7 @@ internal class TrainingPurchasesService(
                                 relationshipsId = resultSet.getLong("relationships_id"),
                                 eventCounts = resultSet.getInt("event_counts"),
                                 purchaseDate = resultSet.getTimestamp("purchase_date"),
-                            )
+                            ),
                         )
                     }
                     purchases.toList()

@@ -6,21 +6,22 @@ import ru.alexbur.backend.events.service.Event
 import ru.alexbur.backend.events.service.EventCreate
 
 class EventMapper {
+    fun map(model: Event) =
+        EventResponse(
+            id = model.id,
+            startTime = model.startTime,
+            endTime = model.endTime,
+            isCancelled = model.isCancelled,
+            comment = model.comment,
+            relationshipId = model.relationshipId,
+        )
 
-    fun map(model: Event) = EventResponse(
-        id = model.id,
-        startTime = model.startTime,
-        endTime = model.endTime,
-        isCancelled = model.isCancelled,
-        comment = model.comment,
-        relationshipId = model.relationshipId,
-    )
-
-    fun map(model: EventCreateRequest) = EventCreate(
-        startTime = model.startTime,
-        endTime = model.endTime,
-        comment = model.comment,
-        relationshipId = model.relationshipId,
-        isCancelled = model.isCancelled,
-    )
+    fun map(model: EventCreateRequest) =
+        EventCreate(
+            startTime = model.startTime,
+            endTime = model.endTime,
+            comment = model.comment,
+            relationshipId = model.relationshipId,
+            isCancelled = model.isCancelled,
+        )
 }

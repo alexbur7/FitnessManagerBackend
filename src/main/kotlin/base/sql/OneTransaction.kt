@@ -1,6 +1,6 @@
 package ru.alexbur.backend.base.sql
 
-import io.ktor.server.application.*
+import io.ktor.server.application.Application
 import ru.alexbur.backend.db.getConnection
 import java.sql.Connection
 

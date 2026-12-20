@@ -29,7 +29,6 @@ class HistoryWeightService(
     private val dispatcherProvider: DispatcherProvider,
     private val getConnection: () -> Connection,
 ) {
-
     companion object {
         private const val CREATE_TABLE = """
             CREATE TABLE IF NOT EXISTS HISTORY_WEIGHT (
@@ -56,7 +55,10 @@ class HistoryWeightService(
         }
     }
 
-    fun create(data: HistoryWeightCreate, connection: Connection): Long {
+    fun create(
+        data: HistoryWeightCreate,
+        connection: Connection,
+    ): Long {
         connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS).use { statement: PreparedStatement ->
             statement.setInt(1, data.weightGm)
             statement.setLong(2, data.clientId)
@@ -72,95 +74,103 @@ class HistoryWeightService(
         }
     }
 
-    suspend fun getById(id: Long): HistoryWeight? = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(SELECT_BY_ID).use { statement: PreparedStatement ->
-                statement.setLong(1, id)
-                val resultSet = statement.executeQuery()
+    suspend fun getById(id: Long): HistoryWeight? =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(SELECT_BY_ID).use { statement: PreparedStatement ->
+                    statement.setLong(1, id)
+                    val resultSet = statement.executeQuery()
 
-                if (resultSet.next()) {
-                    HistoryWeight(
-                        id = resultSet.getLong("id"),
-                        weightGm = resultSet.getInt("weight_gm"),
-                        date = resultSet.getTimestamp("date"),
-                        clientId = resultSet.getLong("client_id"),
-                    )
-                } else {
-                    null
-                }
-            }
-        }
-    }
-
-    suspend fun getWeightByClientId(
-        clientId: Long,
-        limit: Int,
-        offset: Int
-    ): HistoryWeights = withContext(dispatcherProvider.io()) {
-        val sql = """
-            WITH filtered_data AS (
-                SELECT id, weight_gm, date, client_id
-                FROM HISTORY_WEIGHT
-                WHERE client_id = ?
-            ), total_count AS (
-                SELECT COUNT(*) AS count FROM filtered_data
-            )
-            SELECT *, (SELECT count FROM total_count) AS total_records
-            FROM filtered_data
-            ORDER BY date DESC
-            LIMIT ? OFFSET ?;
-        """.trimIndent()
-
-        getConnection().use { connection ->
-            connection.prepareStatement(sql).use { statement ->
-                statement.setLong(1, clientId)
-                statement.setInt(2, limit)
-                statement.setInt(3, offset)
-                val resultSet = statement.executeQuery()
-
-                val clients = mutableListOf<HistoryWeight>()
-                var totalCount = 0
-
-                while (resultSet.next()) {
-                    if (totalCount == 0) {
-                        totalCount = resultSet.getInt("total_records")
-                    }
-                    clients.add(
+                    if (resultSet.next()) {
                         HistoryWeight(
                             id = resultSet.getLong("id"),
                             weightGm = resultSet.getInt("weight_gm"),
                             date = resultSet.getTimestamp("date"),
                             clientId = resultSet.getLong("client_id"),
                         )
+                    } else {
+                        null
+                    }
+                }
+            }
+        }
+
+    suspend fun getWeightByClientId(
+        clientId: Long,
+        limit: Int,
+        offset: Int,
+    ): HistoryWeights =
+        withContext(dispatcherProvider.io()) {
+            val sql =
+                """
+                WITH filtered_data AS (
+                    SELECT id, weight_gm, date, client_id
+                    FROM HISTORY_WEIGHT
+                    WHERE client_id = ?
+                ), total_count AS (
+                    SELECT COUNT(*) AS count FROM filtered_data
+                )
+                SELECT *, (SELECT count FROM total_count) AS total_records
+                FROM filtered_data
+                ORDER BY date DESC
+                LIMIT ? OFFSET ?;
+                """.trimIndent()
+
+            getConnection().use { connection ->
+                connection.prepareStatement(sql).use { statement ->
+                    statement.setLong(1, clientId)
+                    statement.setInt(2, limit)
+                    statement.setInt(3, offset)
+                    val resultSet = statement.executeQuery()
+
+                    val clients = mutableListOf<HistoryWeight>()
+                    var totalCount = 0
+
+                    while (resultSet.next()) {
+                        if (totalCount == 0) {
+                            totalCount = resultSet.getInt("total_records")
+                        }
+                        clients.add(
+                            HistoryWeight(
+                                id = resultSet.getLong("id"),
+                                weightGm = resultSet.getInt("weight_gm"),
+                                date = resultSet.getTimestamp("date"),
+                                clientId = resultSet.getLong("client_id"),
+                            ),
+                        )
+                    }
+
+                    HistoryWeights(
+                        totalCount = totalCount,
+                        weights = clients.toList(),
                     )
                 }
-
-                HistoryWeights(
-                    totalCount = totalCount,
-                    weights = clients.toList()
-                )
             }
         }
-    }
 
-    suspend fun update(id: Long, weightGm: Int): Boolean = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(UPDATE, Statement.RETURN_GENERATED_KEYS).use { statement: PreparedStatement ->
-                statement.setInt(1, weightGm)
-                statement.setLong(2, id)
-                val updatedCount = statement.executeUpdate()
-                updatedCount > 0
+    suspend fun update(
+        id: Long,
+        weightGm: Int,
+    ): Boolean =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(UPDATE, Statement.RETURN_GENERATED_KEYS).use { statement: PreparedStatement ->
+                    statement.setInt(1, weightGm)
+                    statement.setLong(2, id)
+                    val updatedCount = statement.executeUpdate()
+                    updatedCount > 0
+                }
             }
         }
-    }
 
-    suspend fun delete(id: Long) = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(DELETE).use { statement: PreparedStatement ->
-                statement.setLong(1, id)
-                val deleteCount = statement.executeUpdate()
-                deleteCount > 0
+    suspend fun delete(id: Long) =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(DELETE).use { statement: PreparedStatement ->
+                    statement.setLong(1, id)
+                    val deleteCount = statement.executeUpdate()
+                    deleteCount > 0
+                }
             }
         }
-    }
 }

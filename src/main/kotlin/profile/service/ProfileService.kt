@@ -9,7 +9,6 @@ internal class ProfileService(
     private val dispatcherProvider: DispatcherProvider,
     private val getConnection: () -> Connection,
 ) {
-
     companion object {
         private const val CREATE_TABLE = """
             CREATE TABLE IF NOT EXISTS profile (
@@ -37,17 +36,18 @@ internal class ProfileService(
         }
     }
 
-    suspend fun getTypeProfile(userId: Long): ProfileType = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(SELECT_TYPE).use { statement ->
-                statement.setLong(1, userId)
-                val resultSet = statement.executeQuery()
-                if (resultSet.next()) {
-                    ProfileType.fromInt(resultSet.getObject("type_profile") as? Int ?: -1)
-                } else {
-                    ProfileType.UNKNOWN
+    suspend fun getTypeProfile(userId: Long): ProfileType =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(SELECT_TYPE).use { statement ->
+                    statement.setLong(1, userId)
+                    val resultSet = statement.executeQuery()
+                    if (resultSet.next()) {
+                        ProfileType.fromInt(resultSet.getObject("type_profile") as? Int ?: -1)
+                    } else {
+                        ProfileType.UNKNOWN
+                    }
                 }
             }
         }
-    }
 }

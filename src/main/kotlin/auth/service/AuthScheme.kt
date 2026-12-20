@@ -13,7 +13,8 @@ private const val RATE_WINDOW = 3_600
 
 internal fun Connection.createEmailOtpTable() {
     createStatement().use {
-        it.executeUpdate("""
+        it.executeUpdate(
+            """
             CREATE TABLE IF NOT EXISTS email_otp (
                 email VARCHAR(254) PRIMARY KEY,
                 challenge_id UUID NOT NULL UNIQUE,
@@ -23,13 +24,18 @@ internal fun Connection.createEmailOtpTable() {
                 last_request_at TIMESTAMP WITH TIME ZONE NOT NULL,
                 request_times TIMESTAMP WITH TIME ZONE ARRAY NOT NULL
             )
-        """.trimIndent())
+            """.trimIndent(),
+        )
     }
 }
 
-internal fun Connection.reserveEmailOtp(email: String, id: UUID): Boolean {
+internal fun Connection.reserveEmailOtp(
+    email: String,
+    id: UUID,
+): Boolean {
     // The five newest reservations suffice to enforce the rolling window.
-    val sql = """
+    val sql =
+        """
         INSERT INTO email_otp (email, challenge_id, last_request_at, request_times)
         VALUES (?, ?, statement_timestamp(), ARRAY[statement_timestamp()])
         ON CONFLICT (email) DO UPDATE
@@ -45,7 +51,7 @@ internal fun Connection.reserveEmailOtp(email: String, id: UUID): Boolean {
         WHERE email_otp.last_request_at <= EXCLUDED.last_request_at - make_interval(secs => $OTP_RESEND_AFTER)
             AND (cardinality(email_otp.request_times) < $REQUESTS_PER_WINDOW
                 OR email_otp.request_times[1] <= EXCLUDED.last_request_at - make_interval(secs => $RATE_WINDOW))
-    """.trimIndent()
+        """.trimIndent()
     return prepareStatement(sql).use {
         it.setString(1, email)
         it.setObject(2, id)
@@ -53,11 +59,15 @@ internal fun Connection.reserveEmailOtp(email: String, id: UUID): Boolean {
     }
 }
 
-internal fun Connection.activateEmailOtp(id: UUID, mac: ByteArray): Boolean {
-    val sql = """
+internal fun Connection.activateEmailOtp(
+    id: UUID,
+    mac: ByteArray,
+): Boolean {
+    val sql =
+        """
         UPDATE email_otp SET code_mac = ?, expires_at = clock_timestamp() + make_interval(secs => $OTP_TTL)
         WHERE challenge_id = ?
-    """.trimIndent()
+        """.trimIndent()
     return prepareStatement(sql).use {
         it.setBytes(1, mac)
         it.setObject(2, id)
@@ -65,7 +75,12 @@ internal fun Connection.activateEmailOtp(id: UUID, mac: ByteArray): Boolean {
     }
 }
 
-internal class EmailOtpChallenge(val email: String, val mac: ByteArray?, val expiresAt: Instant?, val attempts: Int)
+internal class EmailOtpChallenge(
+    val email: String,
+    val mac: ByteArray?,
+    val expiresAt: Instant?,
+    val attempts: Int,
+)
 
 internal fun Connection.lockEmailOtp(id: UUID): EmailOtpChallenge? =
     prepareStatement("SELECT email, code_mac, expires_at, attempts FROM email_otp WHERE challenge_id = ? FOR UPDATE").use {

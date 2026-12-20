@@ -4,5 +4,5 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal class GetOtpRequest(
-    val email: String
+    val email: String,
 )

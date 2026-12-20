@@ -1,11 +1,15 @@
 package ru.alexbur.backend.history_weight
 
-import io.ktor.http.*
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.auth.authenticate
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.RoutingContext
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.put
+import io.ktor.server.routing.routing
 import ru.alexbur.backend.base.errors.FitnessManagerErrors
 import ru.alexbur.backend.base.errors.createBadRequestError
 import ru.alexbur.backend.base.success.toSuccess
@@ -26,7 +30,6 @@ internal fun Application.configureHistoryWeightRouting(
     relationshipsService: RelationshipsService,
     mapper: HistoryWeightMapper,
 ) {
-
     routing {
         authenticate("auth-jwt") {
             put("/history-weight/{id}") {
@@ -45,12 +48,14 @@ internal fun Application.configureHistoryWeightRouting(
                 if (!isUpdated) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.DONT_EDITING_WEIGHT)
+                        createBadRequestError(FitnessManagerErrors.DONT_EDITING_WEIGHT),
                     )
                     return@put
                 }
-                val response = mapper
-                    .map(historyWeight.copy(weightGm = request.weightGm)).toSuccess(HistoryWeightResponse.serializer())
+                val response =
+                    mapper
+                        .map(historyWeight.copy(weightGm = request.weightGm))
+                        .toSuccess(HistoryWeightResponse.serializer())
                 call.respond(HttpStatusCode.OK, response)
             }
 
@@ -66,7 +71,7 @@ internal fun Application.configureHistoryWeightRouting(
                 if (!isDeleted) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.DONT_DELETED_WEIGHT)
+                        createBadRequestError(FitnessManagerErrors.DONT_DELETED_WEIGHT),
                     )
                     return@delete
                 }
@@ -107,7 +112,7 @@ private suspend fun RoutingContext.getHistoryWeight(
     if (historyWeight == null) {
         call.respond(
             HttpStatusCode.BadRequest,
-            createBadRequestError(FitnessManagerErrors.UNKNOWN_HISTORY_WEIGHT)
+            createBadRequestError(FitnessManagerErrors.UNKNOWN_HISTORY_WEIGHT),
         )
         return null
     }

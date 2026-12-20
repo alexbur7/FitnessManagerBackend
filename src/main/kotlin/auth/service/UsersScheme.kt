@@ -4,7 +4,9 @@ import kotlinx.coroutines.withContext
 import ru.alexbur.backend.base.utils.DispatcherProvider
 import java.sql.Connection
 
-data class UserInfo(val userId: Long)
+data class UserInfo(
+    val userId: Long,
+)
 
 class UserService(
     private val dispatcherProvider: DispatcherProvider,
@@ -13,24 +15,27 @@ class UserService(
     init {
         getConnection().use { connection ->
             connection.createStatement().use { statement ->
-                statement.executeUpdate("""
+                statement.executeUpdate(
+                    """
                     CREATE TABLE IF NOT EXISTS users (
                         id SERIAL PRIMARY KEY,
                         email VARCHAR(254) NOT NULL UNIQUE
                     )
-                """.trimIndent())
+                    """.trimIndent(),
+                )
             }
         }
     }
 
-    suspend fun read(userId: Long): UserInfo? = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement("SELECT id FROM users WHERE id = ?").use { statement ->
-                statement.setLong(1, userId)
-                statement.executeQuery().use { if (it.next()) UserInfo(userId) else null }
+    suspend fun read(userId: Long): UserInfo? =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement("SELECT id FROM users WHERE id = ?").use { statement ->
+                    statement.setLong(1, userId)
+                    statement.executeQuery().use { if (it.next()) UserInfo(userId) else null }
+                }
             }
         }
-    }
 }
 
 internal fun Connection.findOrCreateUser(email: String): Long {

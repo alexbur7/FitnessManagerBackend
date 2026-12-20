@@ -7,5 +7,5 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 class ErrorWrapperResponse(
     @SerialName("error")
-    val error: JsonElement
+    val error: JsonElement,
 )

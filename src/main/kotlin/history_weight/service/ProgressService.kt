@@ -6,7 +6,11 @@ import java.sql.Connection
 import java.time.LocalDate
 
 // Keep the legacy local timestamp and the client's calendar date on the same day.
-internal fun Connection.recordWeight(clientId: Long, date: LocalDate, tenths: Int) {
+internal fun Connection.recordWeight(
+    clientId: Long,
+    date: LocalDate,
+    tenths: Int,
+) {
     val sql = """
         INSERT INTO history_weight (client_id, measurement_date, date, weight_gm)
         VALUES (?, ?, ?, ?)

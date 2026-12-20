@@ -6,5 +6,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 class LinkingCreateRequest(
     @SerialName("client_id")
-    val clientId: Long
+    val clientId: Long,
 )

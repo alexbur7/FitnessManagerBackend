@@ -1,6 +1,10 @@
 package ru.alexbur.backend.profile.service
 
-import ru.alexbur.backend.mobile.*
+import ru.alexbur.backend.mobile.DEFAULT_ZONE
+import ru.alexbur.backend.mobile.MobileUser
+import ru.alexbur.backend.mobile.fail
+import ru.alexbur.backend.mobile.invalid
+import ru.alexbur.backend.mobile.parseDay
 import ru.alexbur.backend.profile.data.ProfileType
 import ru.alexbur.backend.profile.models.request.AccountPatch
 import ru.alexbur.backend.profile.models.response.AccountResponse
@@ -18,9 +22,12 @@ internal fun Connection.account(userId: Long): AccountResponse {
             val type = rs.getObject("type_profile") as? Int
             val name = listOfNotNull(rs.getString("second_name"), rs.getString("first_name"), rs.getString("middle_name"))
             return AccountResponse(
-                "person-$userId", name.joinToString(" "), rs.getString("email").orEmpty(),
+                "person-$userId",
+                name.joinToString(" "),
+                rs.getString("email").orEmpty(),
                 rs.getObject("date_birthday", LocalDate::class.java)?.toString(),
-                roles.keys.toList(), roles.entries.firstOrNull { it.value.value == type }?.key,
+                roles.keys.toList(),
+                roles.entries.firstOrNull { it.value.value == type }?.key,
                 rs.getObject("notifications_enabled") as? Boolean ?: true,
                 rs.getString("time_zone") ?: DEFAULT_ZONE,
             )
@@ -28,7 +35,10 @@ internal fun Connection.account(userId: Long): AccountResponse {
     }
 }
 
-internal fun Connection.patchAccount(me: MobileUser, patch: AccountPatch) {
+internal fun Connection.patchAccount(
+    me: MobileUser,
+    patch: AccountPatch,
+) {
     val changes = linkedMapOf<String, Any?>()
     patch.role?.let { role ->
         changes["type_profile"] = roles[role]?.value ?: fail(403, "ROLE_UNAVAILABLE", "Роль недоступна.")

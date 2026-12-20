@@ -1,11 +1,23 @@
 package ru.alexbur.backend.linking
 
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.routing.*
-import kotlinx.serialization.json.*
-import ru.alexbur.backend.linking.service.*
-import ru.alexbur.backend.mobile.*
+import io.ktor.server.application.Application
+import io.ktor.server.auth.authenticate
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import ru.alexbur.backend.linking.service.Invitation
+import ru.alexbur.backend.linking.service.connectTrainer
+import ru.alexbur.backend.linking.service.currentInvitation
+import ru.alexbur.backend.linking.service.issueInvitation
+import ru.alexbur.backend.linking.service.validateInvitation
+import ru.alexbur.backend.mobile.fail
+import ru.alexbur.backend.mobile.invalid
+import ru.alexbur.backend.mobile.mobile
+import ru.alexbur.backend.mobile.publicRelationshipId
+import ru.alexbur.backend.mobile.string
 import ru.alexbur.backend.profile.data.ProfileType
 import java.time.Instant
 
@@ -33,8 +45,11 @@ internal fun Application.configureInvitationsRouting() {
                     if (trainer.firstName.isNullOrBlank() || trainer.lastName.isNullOrBlank() ||
                         trainer.specialty.isNullOrBlank() || trainer.experienceYears == null
                     ) {
-                        fail(400, "TRAINER_PROFILE_INCOMPLETE",
-                            "Для приглашения тренеру нужно указать имя, фамилию, специализацию и стаж.")
+                        fail(
+                            400,
+                            "TRAINER_PROFILE_INCOMPLETE",
+                            "Для приглашения тренеру нужно указать имя, фамилию, специализацию и стаж.",
+                        )
                     }
                     buildJsonObject {
                         put("first_name", trainer.firstName)
@@ -56,13 +71,21 @@ internal fun Application.configureInvitationsRouting() {
     }
 }
 
-private fun Invitation?.response() = buildJsonObject {
-    val invitation = this@response
-    put("invitation", if (invitation == null) JsonNull else buildJsonObject {
-        put("code", invitation.code)
-        put("expires_on", invitation.expiresOn.toString())
-    })
-}
+private fun Invitation?.response() =
+    buildJsonObject {
+        val invitation = this@response
+        put(
+            "invitation",
+            if (invitation == null) {
+                JsonNull
+            } else {
+                buildJsonObject {
+                    put("code", invitation.code)
+                    put("expires_on", invitation.expiresOn.toString())
+                }
+            },
+        )
+    }
 
 // Предпросмотр и подключение расходуют один лимит на клиента в рамках экземпляра приложения.
 private class InvitationAttempts {

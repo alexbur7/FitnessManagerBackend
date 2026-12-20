@@ -22,7 +22,10 @@ object TimestampSerializer : KSerializer<Timestamp> {
 
     override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Timestamp", PrimitiveKind.STRING)
 
-    override fun serialize(encoder: Encoder, value: Timestamp) {
+    override fun serialize(
+        encoder: Encoder,
+        value: Timestamp,
+    ) {
         encoder.encodeString(value.toLocalDateTime().format(dateFormat))
     }
 

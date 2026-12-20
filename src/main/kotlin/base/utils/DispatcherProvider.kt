@@ -5,16 +5,16 @@ import kotlinx.coroutines.Dispatchers
 
 interface DispatcherProvider {
     fun io(): CoroutineDispatcher
+
     fun default(): CoroutineDispatcher
 
     companion object {
-        operator fun invoke(): DispatcherProvider {
-            return DispatcherProviderImpl()
-        }
+        operator fun invoke(): DispatcherProvider = DispatcherProviderImpl()
     }
 }
 
 private class DispatcherProviderImpl : DispatcherProvider {
     override fun io(): CoroutineDispatcher = Dispatchers.IO
+
     override fun default(): CoroutineDispatcher = Dispatchers.Default
 }

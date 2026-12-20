@@ -1,6 +1,10 @@
 package ru.alexbur.backend
 
+import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.*
@@ -11,6 +15,20 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.*
 
 class ApplicationTest {
+
+    @Test
+    fun configuredModuleNameResolvesToTheOnlyEntryPoint() = testApplication {
+        val moduleClass = Class.forName("ru.alexbur.backend.ApplicationKt")
+        val module = moduleClass.declaredMethods.single { it.name == "module" }
+        assertEquals(listOf(Application::class.java), module.parameterTypes.toList())
+
+        environment {
+            config = fixtureApplicationConfig().apply {
+                put("ktor.application.modules", listOf("ru.alexbur.backend.ApplicationKt.module"))
+            }
+        }
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/relationships/clients").status)
+    }
 
     @Test
     fun rejectsMalformedOtpRequestsAndUnauthenticatedAccess() = fixtureTest(seed = false) {

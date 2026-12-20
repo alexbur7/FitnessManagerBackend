@@ -112,9 +112,47 @@ class ApplicationTest {
         assertEquals("OTP_RATE_LIMIT", api(ISSUE, null, """{"email":"fixture@example.com"}""", status = 429).code())
         assertEquals(4, mail.size)
 
-        sql("UPDATE email_otp SET window_start = clock_timestamp() - interval '61 minutes'")
+        sql("""
+            UPDATE email_otp SET request_times = ARRAY(
+                SELECT requested_at - interval '61 minutes'
+                FROM unnest(request_times) WITH ORDINALITY AS history(requested_at, position)
+                ORDER BY position
+            )
+        """)
         issue("fixture@example.com")
-        assertEquals(1L, number("SELECT request_count FROM email_otp"))
+        assertEquals(5L, number("SELECT cardinality(request_times) FROM email_otp"))
+    }
+
+    @Test
+    fun resendLimitUsesRollingHourEvenAfterFirstRequestExpires() = otpTest { mail ->
+        issue("fixture@example.com")
+        // Model minute 60 with a one-second margin at the boundaries. The sends
+        // at minutes 56 through 59 remain within the last hour.
+        sql("""
+            UPDATE email_otp SET
+                last_request_at = statement_timestamp() - interval '61 seconds',
+                request_times = ARRAY(
+                    SELECT statement_timestamp() - make_interval(secs => age)
+                    FROM unnest(ARRAY[3601, 241, 181, 121, 61]) WITH ORDINALITY AS history(age, position)
+                    ORDER BY position
+                )
+        """)
+        val currentChallenge = issue("fixture@example.com").id()
+
+        // At minute 61 the cooldown has elapsed, but there are still five recent sends.
+        sql("""
+            UPDATE email_otp SET
+                last_request_at = last_request_at - interval '61 seconds',
+                request_times = ARRAY(
+                    SELECT requested_at - interval '61 seconds'
+                    FROM unnest(request_times) WITH ORDINALITY AS history(requested_at, position)
+                    ORDER BY position
+                )
+        """)
+        val error = api(ISSUE, null, """{"email":"fixture@example.com"}""", status = 429)
+        assertEquals("OTP_RATE_LIMIT", error.code())
+        assertEquals(2, mail.size)
+        assertEquals(currentChallenge, value("SELECT challenge_id FROM email_otp"))
     }
 
     @Test

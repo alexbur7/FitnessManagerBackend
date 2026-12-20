@@ -8,7 +8,7 @@ import java.util.UUID
 internal const val OTP_TTL = 300L
 internal const val OTP_RESEND_AFTER = 60L
 internal const val OTP_ATTEMPTS = 5
-private const val REQUESTS_PER_HOUR = 5
+private const val REQUESTS_PER_WINDOW = 5
 private const val RATE_WINDOW = 3_600
 
 internal fun Connection.createEmailOtpTable() {
@@ -21,32 +21,30 @@ internal fun Connection.createEmailOtpTable() {
                 expires_at TIMESTAMP WITH TIME ZONE,
                 attempts INTEGER NOT NULL DEFAULT 0,
                 last_request_at TIMESTAMP WITH TIME ZONE NOT NULL,
-                window_start TIMESTAMP WITH TIME ZONE NOT NULL,
-                request_count INTEGER NOT NULL
+                request_times TIMESTAMP WITH TIME ZONE ARRAY NOT NULL
             )
         """.trimIndent())
     }
 }
 
 internal fun Connection.reserveEmailOtp(email: String, id: UUID): Boolean {
+    // The five newest reservations suffice to enforce the rolling window.
     val sql = """
-        INSERT INTO email_otp (email, challenge_id, last_request_at, window_start, request_count)
-        VALUES (?, ?, clock_timestamp(), clock_timestamp(), 1)
+        INSERT INTO email_otp (email, challenge_id, last_request_at, request_times)
+        VALUES (?, ?, statement_timestamp(), ARRAY[statement_timestamp()])
         ON CONFLICT (email) DO UPDATE
         SET challenge_id = EXCLUDED.challenge_id,
             code_mac = NULL,
             expires_at = NULL,
             attempts = 0,
             last_request_at = EXCLUDED.last_request_at,
-            window_start = CASE
-                WHEN email_otp.window_start <= EXCLUDED.last_request_at - make_interval(secs => $RATE_WINDOW)
-                THEN EXCLUDED.last_request_at ELSE email_otp.window_start END,
-            request_count = CASE
-                WHEN email_otp.window_start <= EXCLUDED.last_request_at - make_interval(secs => $RATE_WINDOW)
-                THEN 1 ELSE email_otp.request_count + 1 END
+            request_times = (CASE
+                WHEN cardinality(email_otp.request_times) = $REQUESTS_PER_WINDOW
+                THEN email_otp.request_times[2:$REQUESTS_PER_WINDOW]
+                ELSE email_otp.request_times END) || EXCLUDED.request_times
         WHERE email_otp.last_request_at <= EXCLUDED.last_request_at - make_interval(secs => $OTP_RESEND_AFTER)
-            AND (email_otp.window_start <= EXCLUDED.last_request_at - make_interval(secs => $RATE_WINDOW)
-                OR email_otp.request_count < $REQUESTS_PER_HOUR)
+            AND (cardinality(email_otp.request_times) < $REQUESTS_PER_WINDOW
+                OR email_otp.request_times[1] <= EXCLUDED.last_request_at - make_interval(secs => $RATE_WINDOW))
     """.trimIndent()
     return prepareStatement(sql).use {
         it.setString(1, email)

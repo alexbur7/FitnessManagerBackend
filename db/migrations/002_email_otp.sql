@@ -24,8 +24,7 @@ CREATE TABLE IF NOT EXISTS email_otp (
     expires_at TIMESTAMP WITH TIME ZONE,
     attempts INTEGER NOT NULL DEFAULT 0,
     last_request_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    window_start TIMESTAMP WITH TIME ZONE NOT NULL,
-    request_count INTEGER NOT NULL
+    request_times TIMESTAMP WITH TIME ZONE ARRAY NOT NULL
 );
 
 COMMIT;

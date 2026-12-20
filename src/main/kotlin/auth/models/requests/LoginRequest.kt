@@ -5,8 +5,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal class LoginRequest(
-    @SerialName("user_id")
-    val userId: Long,
+    @SerialName("challenge_id")
+    val challengeId: String,
     @SerialName("otp")
     val otp: String
 )

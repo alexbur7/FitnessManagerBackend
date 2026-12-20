@@ -7,8 +7,6 @@ import kotlinx.serialization.Serializable
 data class ProfileUpdateRequest(
     @SerialName("email")
     val email: String? = null,
-    @SerialName("phone")
-    val phone: String? = null,
     @SerialName("first_name")
     val firstName: String? = null,
     @SerialName("second_name")

@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal class GetOtpResponse(
-    @SerialName("user_id")
-    val userId: Long
+    @SerialName("challenge_id") val challengeId: String,
+    @SerialName("expires_in") val expiresIn: Long,
+    @SerialName("resend_after") val resendAfter: Long,
 )

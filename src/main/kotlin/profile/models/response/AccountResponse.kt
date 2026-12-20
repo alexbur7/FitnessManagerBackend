@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 internal data class AccountResponse(
     val id: String,
     @SerialName("full_name") val fullName: String,
-    val phone: String,
+    val email: String,
     @SerialName("birth_date") val birthDate: String?,
     val roles: List<String>,
     @SerialName("active_role") val activeRole: String?,

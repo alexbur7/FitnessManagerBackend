@@ -1,98 +1,96 @@
 package ru.alexbur.backend.auth.service
 
-import kotlinx.coroutines.withContext
-import ru.alexbur.backend.base.utils.DispatcherProvider
 import java.sql.Connection
-import java.sql.Statement
-import java.sql.Timestamp
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.util.UUID
 
-data class AuthInfo(
-    val userId: Long,
-    val otp: String,
-    val countLogin: Int,
-    val blockedTime: Timestamp?,
-)
+internal const val OTP_TTL = 300L
+internal const val OTP_RESEND_AFTER = 60L
+internal const val OTP_ATTEMPTS = 5
+private const val REQUESTS_PER_WINDOW = 5
+private const val RATE_WINDOW = 3_600
 
-class AuthService(
-    private val dispatcherProvider: DispatcherProvider,
-    private val getConnection: () -> Connection,
-) {
-    companion object {
-        private const val CREATE_TABLE_AUTH =
-            "CREATE TABLE IF NOT EXISTS AUTH (id SERIAL PRIMARY KEY, user_id INT NOT NULL UNIQUE, " +
-                    "code CHAR(6) NOT NULL, count_login INT, blocked_time TIMESTAMP DEFAULT NULL);"
-        private const val INSERT_AUTH = "INSERT INTO AUTH (user_id, code, count_login) VALUES (?, ?, ?)"
-        private const val SELECT_CODE_BY_ID = "SELECT code, count_login, blocked_time FROM AUTH WHERE user_id = ?"
-        private const val DELETE_AUTH = "DELETE FROM AUTH WHERE user_id = ?"
-        private const val UPDATE_AUTH = "UPDATE AUTH SET code = ?, count_login = ?, blocked_time = ? WHERE user_id = ?"
+internal fun Connection.createEmailOtpTable() {
+    createStatement().use {
+        it.executeUpdate("""
+            CREATE TABLE IF NOT EXISTS email_otp (
+                email VARCHAR(254) PRIMARY KEY,
+                challenge_id UUID NOT NULL UNIQUE,
+                code_mac BYTEA,
+                expires_at TIMESTAMP WITH TIME ZONE,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_request_at TIMESTAMP WITH TIME ZONE NOT NULL,
+                request_times TIMESTAMP WITH TIME ZONE ARRAY NOT NULL
+            )
+        """.trimIndent())
     }
+}
 
-    init {
-        getConnection().use { connection ->
-            connection.createStatement().use { statement ->
-                statement.executeUpdate(CREATE_TABLE_AUTH)
-            }
+internal fun Connection.reserveEmailOtp(email: String, id: UUID): Boolean {
+    // The five newest reservations suffice to enforce the rolling window.
+    val sql = """
+        INSERT INTO email_otp (email, challenge_id, last_request_at, request_times)
+        VALUES (?, ?, statement_timestamp(), ARRAY[statement_timestamp()])
+        ON CONFLICT (email) DO UPDATE
+        SET challenge_id = EXCLUDED.challenge_id,
+            code_mac = NULL,
+            expires_at = NULL,
+            attempts = 0,
+            last_request_at = EXCLUDED.last_request_at,
+            request_times = (CASE
+                WHEN cardinality(email_otp.request_times) = $REQUESTS_PER_WINDOW
+                THEN email_otp.request_times[2:$REQUESTS_PER_WINDOW]
+                ELSE email_otp.request_times END) || EXCLUDED.request_times
+        WHERE email_otp.last_request_at <= EXCLUDED.last_request_at - make_interval(secs => $OTP_RESEND_AFTER)
+            AND (cardinality(email_otp.request_times) < $REQUESTS_PER_WINDOW
+                OR email_otp.request_times[1] <= EXCLUDED.last_request_at - make_interval(secs => $RATE_WINDOW))
+    """.trimIndent()
+    return prepareStatement(sql).use {
+        it.setString(1, email)
+        it.setObject(2, id)
+        it.executeUpdate() == 1
+    }
+}
+
+internal fun Connection.activateEmailOtp(id: UUID, mac: ByteArray): Boolean {
+    val sql = """
+        UPDATE email_otp SET code_mac = ?, expires_at = clock_timestamp() + make_interval(secs => $OTP_TTL)
+        WHERE challenge_id = ?
+    """.trimIndent()
+    return prepareStatement(sql).use {
+        it.setBytes(1, mac)
+        it.setObject(2, id)
+        it.executeUpdate() == 1
+    }
+}
+
+internal class EmailOtpChallenge(val email: String, val mac: ByteArray?, val expiresAt: Instant?, val attempts: Int)
+
+internal fun Connection.lockEmailOtp(id: UUID): EmailOtpChallenge? =
+    prepareStatement("SELECT email, code_mac, expires_at, attempts FROM email_otp WHERE challenge_id = ? FOR UPDATE").use {
+        it.setObject(1, id)
+        it.executeQuery().use { rows ->
+            if (!rows.next()) return null
+            EmailOtpChallenge(
+                rows.getString("email"),
+                rows.getBytes("code_mac"),
+                rows.getObject("expires_at", OffsetDateTime::class.java)?.toInstant(),
+                rows.getInt("attempts"),
+            )
         }
     }
 
-    suspend fun create(authInfo: AuthInfo) = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(INSERT_AUTH, Statement.RETURN_GENERATED_KEYS).use { statement ->
-                statement.setLong(1, authInfo.userId)
-                statement.setString(2, authInfo.otp)
-                statement.setInt(3, authInfo.countLogin)
-                statement.executeUpdate()
-                val generatedKeys = statement.generatedKeys
-                if (generatedKeys.next()) {
-                    return@withContext generatedKeys.getInt(1)
-                } else {
-                    throw Exception("Unable to retrieve the id of the newly inserted session")
-                }
-            }
-        }
+internal fun Connection.consumeEmailOtp(id: UUID) {
+    prepareStatement("UPDATE email_otp SET code_mac = NULL WHERE challenge_id = ?").use {
+        it.setObject(1, id)
+        it.executeUpdate()
     }
+}
 
-    suspend fun read(userId: Long): AuthInfo? = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(SELECT_CODE_BY_ID).use { statement ->
-                statement.setLong(1, userId)
-                val resultSet = statement.executeQuery()
-
-                if (resultSet.next()) {
-                    val otp = resultSet.getString("code")
-                    val countLogin = resultSet.getInt("count_login")
-                    val blockedTime: Timestamp? = resultSet.getTimestamp("blocked_time")
-                    AuthInfo(
-                        userId = userId,
-                        otp = otp,
-                        countLogin = countLogin,
-                        blockedTime = blockedTime
-                    )
-                } else {
-                    null
-                }
-            }
-        }
-    }
-
-    suspend fun update(authInfo: AuthInfo) = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(UPDATE_AUTH).use { statement ->
-                statement.setString(1, authInfo.otp)
-                statement.setInt(2, authInfo.countLogin)
-                statement.setTimestamp(3, authInfo.blockedTime)
-                statement.setLong(4, authInfo.userId)
-                statement.executeUpdate()
-            }
-        }
-    }
-
-    suspend fun delete(userId: Long) = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(DELETE_AUTH).use { statement ->
-                statement.setLong(1, userId)
-                statement.executeUpdate()
-            }
-        }
+internal fun Connection.recordFailedOtpAttempt(id: UUID) {
+    prepareStatement("UPDATE email_otp SET attempts = attempts + 1 WHERE challenge_id = ?").use {
+        it.setObject(1, id)
+        it.executeUpdate()
     }
 }

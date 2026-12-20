@@ -10,7 +10,7 @@ import java.time.LocalDate
 private val roles = mapOf("trainer" to ProfileType.COACH, "client" to ProfileType.CLIENT)
 
 internal fun Connection.account(userId: Long): AccountResponse {
-    val sql = """SELECT u.phone, p.* FROM users u LEFT JOIN profile p ON u.id = p.user_id WHERE u.id = ?"""
+    val sql = """SELECT u.email, p.* FROM users u LEFT JOIN profile p ON u.id = p.user_id WHERE u.id = ?"""
     prepareStatement(sql).use { stmt ->
         stmt.setLong(1, userId)
         stmt.executeQuery().use { rs ->
@@ -18,7 +18,7 @@ internal fun Connection.account(userId: Long): AccountResponse {
             val type = rs.getObject("type_profile") as? Int
             val name = listOfNotNull(rs.getString("second_name"), rs.getString("first_name"), rs.getString("middle_name"))
             return AccountResponse(
-                "person-$userId", name.joinToString(" "), "+" + rs.getString("phone"),
+                "person-$userId", name.joinToString(" "), rs.getString("email").orEmpty(),
                 rs.getObject("date_birthday", LocalDate::class.java)?.toString(),
                 roles.keys.toList(), roles.entries.firstOrNull { it.value.value == type }?.key,
                 rs.getObject("notifications_enabled") as? Boolean ?: true,

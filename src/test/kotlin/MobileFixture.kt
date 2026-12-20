@@ -10,6 +10,9 @@ import kotlinx.serialization.json.*
 import org.junit.Assume.assumeTrue
 import ru.alexbur.backend.auth.jwt.JwtHelper
 import ru.alexbur.backend.auth.jwt.generateAccessToken
+import ru.alexbur.backend.auth.service.EmailOtpDelivery
+import ru.alexbur.backend.auth.service.activateEmailOtp
+import ru.alexbur.backend.auth.service.reserveEmailOtp
 import java.sql.Connection
 import java.sql.DriverManager
 import java.util.UUID
@@ -40,27 +43,32 @@ internal fun postgresSchema(block: (url: String, user: String, password: String)
     }
 }
 
+internal fun fixtureApplicationConfig(
+    url: String = "jdbc:h2:mem:${UUID.randomUUID()};MODE=PostgreSQL",
+    user: String = "sa",
+    password: String = "",
+) = MapApplicationConfig(
+    "postgres.url" to url,
+    "postgres.user" to user,
+    "postgres.password" to password,
+    "jwt.secret" to UUID.randomUUID().toString(),
+    "jwt.issuer" to "test-issuer",
+    "jwt.audience" to "test-audience",
+    "jwt.realm" to "test-realm",
+)
+
 internal fun fixtureTest(
     url: String = "jdbc:h2:mem:${UUID.randomUUID()};MODE=PostgreSQL",
     user: String = "sa",
     password: String = "",
     seed: Boolean = true,
+    delivery: EmailOtpDelivery? = null,
     block: suspend MobileFixture.() -> Unit,
 ) = testApplication {
     lateinit var jwt: JwtHelper
-    environment {
-        config = MapApplicationConfig(
-            "postgres.url" to url,
-            "postgres.user" to user,
-            "postgres.password" to password,
-            "jwt.secret" to UUID.randomUUID().toString(),
-            "jwt.issuer" to "test-issuer",
-            "jwt.audience" to "test-audience",
-            "jwt.realm" to "test-realm",
-        )
-    }
+    environment { config = fixtureApplicationConfig(url, user, password) }
     application {
-        module()
+        configureApplication(delivery)
         jwt = JwtHelper(this)
     }
     startApplication()
@@ -81,7 +89,7 @@ internal class MobileFixture(
     val rel = 1L
 
     fun seed() {
-        sql("""INSERT INTO users(phone) VALUES ('70000000001'),('70000000002'),('70000000003'),('70000000004')""")
+        sql("""INSERT INTO users(email) VALUES ('coach@example.com'),('client@example.com'),('other-coach@example.com'),('other-client@example.com')""")
         sql("""INSERT INTO profile(user_id, type_profile, first_name, second_name, date_birthday,
             specialty, experience_years, height_cm)
             SELECT id, MOD(id,2), 'Иван', 'Иванов', DATE '1990-01-01', 'Бег', 5, 172 FROM users""")
@@ -92,14 +100,34 @@ internal class MobileFixture(
         db.createStatement().use { it.execute(statement) }
     }
 
-    fun number(query: String): Long = db.createStatement().use { stmt ->
+    fun number(query: String): Long = value(query)!!.toLong()
+
+    fun value(query: String): String? = db.createStatement().use { stmt ->
         stmt.executeQuery(query).use { rows ->
             check(rows.next())
-            rows.getLong(1)
+            rows.getString(1)
         }
     }
 
-    suspend fun request(methodPath: String, user: Long?, body: String? = null, key: String? = null): HttpResponse =
+    fun seedEmailChallenge(delivery: EmailOtpDelivery, email: String, code: String): String {
+        val id = UUID.randomUUID()
+        check(db.reserveEmailOtp(email, id))
+        check(db.activateEmailOtp(id, delivery.codeMac(id, code)))
+        return id.toString()
+    }
+
+    suspend fun refresh(token: String, userAgent: String? = null): HttpResponse = http.post("/login/refresh") {
+        bearerAuth(token)
+        if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
+    }
+
+    suspend fun request(
+        methodPath: String,
+        user: Long?,
+        body: String? = null,
+        key: String? = null,
+        userAgent: String? = null,
+    ): HttpResponse =
         http.request(methodPath.substringAfter(' ')) {
             method = HttpMethod.parse(methodPath.substringBefore(' '))
             if (user != null) bearerAuth(jwt.generateAccessToken(user))
@@ -108,6 +136,7 @@ internal class MobileFixture(
                 setBody(body)
             }
             if (key != null) header("Idempotency-Key", key)
+            if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
         }
 
     suspend fun api(

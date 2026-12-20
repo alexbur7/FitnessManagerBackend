@@ -1,5 +1,6 @@
 
 [versions]
+angus-mail-version = "2.0.5"
 h2-version = "2.4.240"
 hikaricp-version = "6.3.0"
 kotlin-version = "2.4.0"
@@ -8,6 +9,7 @@ logback-version = "1.5.37"
 postgres-version = "42.7.11"
 
 [libraries]
+angus-mail = { module = "org.eclipse.angus:jakarta.mail", version.ref = "angus-mail-version" }
 ktor-server-auth = { module = "io.ktor:ktor-server-auth", version.ref = "ktor-version" }
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor-version" }
 ktor-server-request-validation = { module = "io.ktor:ktor-server-request-validation", version.ref = "ktor-version" }

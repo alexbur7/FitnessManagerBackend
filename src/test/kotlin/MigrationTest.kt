@@ -9,11 +9,18 @@ class MigrationTest {
     @Test
     fun migrationRollsBackOnInvalidDataAndPreservesLegacyRowsOnRetry() = postgresSchema { url, user, password ->
         val migration = File("db/migrations/001_mobile_api.sql").readText()
+        val emailMigration = File("db/migrations/002_email_otp.sql").readText()
         DriverManager.getConnection(url, user, password).use { db ->
             db.createStatement().use { stmt ->
                 fun value(query: String) = stmt.executeQuery(query).use { check(it.next()); it.getString(1) }
                 stmt.execute("""
                     CREATE TABLE users(id SERIAL PRIMARY KEY, phone CHAR(11) NOT NULL UNIQUE);
+                    CREATE TABLE sessions(id SERIAL PRIMARY KEY, user_id INT NOT NULL,
+                        refresh_token VARCHAR(255) NOT NULL, user_agent VARCHAR(255) NOT NULL,
+                        UNIQUE(user_id, user_agent));
+                    CREATE TABLE auth(user_id INT NOT NULL, code CHAR(6) NOT NULL);
+                    INSERT INTO auth VALUES (1,'000000');
+                    INSERT INTO sessions(user_id,refresh_token,user_agent) VALUES (1,'legacy-fixture','DefaultAgent');
                     CREATE TABLE profile(id SERIAL PRIMARY KEY, user_id BIGINT NOT NULL UNIQUE, first_name TEXT,
                         second_name TEXT, date_birthday DATE, type_profile INT NOT NULL DEFAULT 0);
                     CREATE TABLE relationships(id SERIAL PRIMARY KEY, coach_id BIGINT NOT NULL, client_id BIGINT NOT NULL,
@@ -50,14 +57,37 @@ class MigrationTest {
                 assertEquals("68450", value("SELECT weight_gm FROM history_weight WHERE measurement_date='2025-03-01'"))
                 assertEquals("69000", value("SELECT weight_gm FROM history_weight_archive WHERE id=1"))
                 assertFailsWith<SQLException> { stmt.execute("INSERT INTO relationships(coach_id,client_id) VALUES (1,2)") }
+                repeat(2) { stmt.execute(emailMigration) }
+                assertEquals("2", value("SELECT count(*) FROM users"))
+                assertNull(value("SELECT email FROM users WHERE id=1"))
+                assertEquals("legacy-fixture", value("SELECT refresh_token FROM sessions WHERE user_id=1"))
+                assertNull(value("SELECT to_regclass('auth')"))
+                assertFailsWith<SQLException> { stmt.execute("SELECT phone FROM users") }
+                assertFailsWith<SQLException> { stmt.execute("INSERT INTO users DEFAULT VALUES") }
             }
         }
         fixtureTest(url, user, password, seed = false) {
             assertEquals(1L, number("SELECT count(*) FROM events"))
             api("GET /relationships/clients", coach)
+            val legacyAccount = api("GET /me", coach)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(""), legacyAccount["email"])
+            assertFalse("phone" in legacyAccount)
             api("PATCH /me", clientId, """{"active_role":"client"}""")
             api("GET /progress", clientId)
             api("POST /relationships/invitations", coach, "{}", "migrated")
+        }
+    }
+
+    @Test
+    fun emailMigrationSupportsEmptyLegacyDatabase() = postgresSchema { url, user, password ->
+        val migration = File("db/migrations/002_email_otp.sql").readText()
+        DriverManager.getConnection(url, user, password).use { db ->
+            db.createStatement().use { stmt ->
+                stmt.execute("CREATE TABLE users(id SERIAL PRIMARY KEY, phone CHAR(11) NOT NULL UNIQUE)")
+                stmt.execute(migration)
+                stmt.execute("INSERT INTO users(email) VALUES ('fixture@example.com')")
+                assertFailsWith<SQLException> { stmt.execute("INSERT INTO users(email) VALUES ('fixture@example.com')") }
+            }
         }
     }
 }

@@ -3,7 +3,6 @@ package ru.alexbur.backend.auth.service
 import kotlinx.coroutines.withContext
 import ru.alexbur.backend.base.utils.DispatcherProvider
 import java.sql.Connection
-import java.sql.Statement
 
 data class Session(
     val id: Long,
@@ -21,9 +20,6 @@ class SessionService(
             "CREATE TABLE IF NOT EXISTS SESSIONS (id SERIAL PRIMARY KEY, user_id INT NOT NULL, " +
                     "refresh_token VARCHAR(255) NOT NULL, user_agent VARCHAR(255) NOT NULL, " +
                     "UNIQUE (user_id, user_agent));"
-        private const val INSERT_SESSION = "INSERT INTO SESSIONS (user_id, refresh_token, user_agent) " +
-                "VALUES (?, ?, ?) ON CONFLICT (user_id, user_agent)" +
-                "DO UPDATE SET refresh_token = EXCLUDED.refresh_token;"
         private const val SELECT_SESSION_BY_USER_ID = "SELECT id, refresh_token FROM SESSIONS " +
                 "WHERE user_id = ? AND user_agent = ?"
         private const val UPDATE_SESSION = "UPDATE SESSIONS SET refresh_token = ? WHERE id = ?"
@@ -33,23 +29,6 @@ class SessionService(
         getConnection().use { connection ->
             connection.createStatement().use { statement ->
                 statement.executeUpdate(CREATE_TABLE_SESSION)
-            }
-        }
-    }
-
-    suspend fun create(userId: Long, refreshToken: String, userAgent: String) = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(INSERT_SESSION, Statement.RETURN_GENERATED_KEYS).use { statement ->
-                statement.setLong(1, userId)
-                statement.setString(2, refreshToken)
-                statement.setString(3, userAgent)
-                statement.executeUpdate()
-                val generatedKeys = statement.generatedKeys
-                if (generatedKeys.next()) {
-                    generatedKeys.getLong(1)
-                } else {
-                    throw IllegalStateException("Unknown error")
-                }
             }
         }
     }
@@ -85,5 +64,18 @@ class SessionService(
                 statement.executeUpdate()
             }
         }
+    }
+}
+
+internal fun Connection.createSession(userId: Long, refreshToken: String, userAgent: String) {
+    prepareStatement("""
+        INSERT INTO sessions (user_id, refresh_token, user_agent)
+        VALUES (?, ?, ?)
+        ON CONFLICT (user_id, user_agent) DO UPDATE SET refresh_token = EXCLUDED.refresh_token
+    """.trimIndent()).use {
+        it.setLong(1, userId)
+        it.setString(2, refreshToken)
+        it.setString(3, userAgent)
+        it.executeUpdate()
     }
 }

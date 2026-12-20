@@ -11,6 +11,8 @@ import org.junit.Assume.assumeTrue
 import ru.alexbur.backend.auth.jwt.JwtHelper
 import ru.alexbur.backend.auth.jwt.generateAccessToken
 import ru.alexbur.backend.auth.service.EmailOtpDelivery
+import ru.alexbur.backend.auth.service.activateEmailOtp
+import ru.alexbur.backend.auth.service.reserveEmailOtp
 import java.sql.Connection
 import java.sql.DriverManager
 import java.util.UUID
@@ -103,9 +105,25 @@ internal class MobileFixture(
         }
     }
 
-    suspend fun refresh(token: String): HttpResponse = http.post("/login/refresh") { bearerAuth(token) }
+    fun seedEmailChallenge(delivery: EmailOtpDelivery, email: String, code: String): String {
+        val id = UUID.randomUUID()
+        check(db.reserveEmailOtp(email, id))
+        check(db.activateEmailOtp(id, delivery.codeMac(id, code)))
+        return id.toString()
+    }
 
-    suspend fun request(methodPath: String, user: Long?, body: String? = null, key: String? = null): HttpResponse =
+    suspend fun refresh(token: String, userAgent: String? = null): HttpResponse = http.post("/login/refresh") {
+        bearerAuth(token)
+        if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
+    }
+
+    suspend fun request(
+        methodPath: String,
+        user: Long?,
+        body: String? = null,
+        key: String? = null,
+        userAgent: String? = null,
+    ): HttpResponse =
         http.request(methodPath.substringAfter(' ')) {
             method = HttpMethod.parse(methodPath.substringBefore(' '))
             if (user != null) bearerAuth(jwt.generateAccessToken(user))
@@ -114,6 +132,7 @@ internal class MobileFixture(
                 setBody(body)
             }
             if (key != null) header("Idempotency-Key", key)
+            if (userAgent != null) header(HttpHeaders.UserAgent, userAgent)
         }
 
     suspend fun api(

@@ -128,6 +128,81 @@ class ApplicationTest {
         assertEquals(0L, number("SELECT count(*) FROM users"))
         assertEquals(0L, number("SELECT count(*) FROM sessions"))
     }
+
+    @Test
+    fun normalizedVariantsShareCooldownWhileAnotherAddressCanSignIn() = otpTest { mail ->
+        val firstChallenge = issue(" First@Example.COM ").id()
+        val retry = api(ISSUE, null, """{"email":"first@example.com"}""", status = 429)
+        assertEquals("OTP_RATE_LIMIT", retry.code())
+
+        val secondChallenge = issue(" Second@Example.COM ").id()
+        assertNotEquals(firstChallenge, secondChallenge)
+        val (firstAddress, firstCode) = mail.remove()
+        val (secondAddress, secondCode) = mail.remove()
+        assertEquals("first@example.com", firstAddress)
+        assertEquals("second@example.com", secondAddress)
+        assertTrue(mail.isEmpty())
+
+        api(CONFIRM, null, confirmBody(secondChallenge, secondCode))
+        assertEquals(secondAddress, value("SELECT email FROM users"))
+        api(CONFIRM, null, confirmBody(firstChallenge, firstCode))
+        assertEquals(2L, number("SELECT count(*) FROM users"))
+        assertEquals(2L, number("SELECT count(DISTINCT user_id) FROM sessions"))
+    }
+
+    @Test
+    fun leadingZeroCodeOnlyVerifiesItsOwnChallenge() = postgresSchema { url, user, password ->
+        val delivery = EmailOtpDelivery(ByteArray(32), OtpSender { _, _ -> error("Unexpected delivery") })
+        fixtureTest(url, user, password, seed = false, delivery = delivery) {
+            val firstId = seedEmailChallenge(delivery, "first@example.com", "012345")
+            val secondId = seedEmailChallenge(delivery, "second@example.com", "012346")
+            assertEquals("ValidationError", api(CONFIRM, null, confirmBody(firstId, "12345"), status = 400).code())
+            assertEquals("INVALID_OTP", api(CONFIRM, null, confirmBody(secondId, "012345"), status = 400).code())
+            assertEquals(0L, number("SELECT attempts FROM email_otp WHERE email = 'first@example.com'"))
+            assertEquals(1L, number("SELECT attempts FROM email_otp WHERE email = 'second@example.com'"))
+            assertEquals(0L, number("SELECT count(*) FROM users"))
+            assertEquals(0L, number("SELECT count(*) FROM sessions"))
+
+            api(CONFIRM, null, confirmBody(firstId, "012345"))
+            assertEquals("first@example.com", value("SELECT email FROM users"))
+            api(CONFIRM, null, confirmBody(secondId, "012346"))
+            assertEquals(2L, number("SELECT count(*) FROM users"))
+        }
+    }
+
+    @Test
+    fun rejectsLegacyPhonePayloadsAndDoesNotReserveWhenDeliveryIsUnconfigured() = fixtureTest(seed = false) {
+        val requestError = api(ISSUE, null, """{"phone_number":"70000000001"}""", status = 400)
+        val confirmError = api(CONFIRM, null, """{"user_id":1,"otp":"012345"}""", status = 400)
+        assertEquals("ValidationError", requestError.code())
+        assertEquals("ValidationError", confirmError.code())
+
+        val error = api(ISSUE, null, """{"email":"fixture@example.com"}""", status = 503)
+        assertEquals("OTP_DELIVERY_FAILED", error.code())
+        assertEquals(0L, number("SELECT count(*) FROM email_otp"))
+        assertEquals(0L, number("SELECT count(*) FROM users"))
+        assertEquals(0L, number("SELECT count(*) FROM sessions"))
+    }
+
+    @Test
+    fun issuedRefreshTokenRemainsBoundToTheOriginalUserAgent() = otpTest { mail ->
+        val challengeId = issue("fixture@example.com").id()
+        val login = request(CONFIRM, null, confirmBody(challengeId, mail.remove().second), userAgent = "FitnessQA/1")
+        assertEquals(200, login.status.value)
+        val refreshToken = login.json().getValue("data").jsonObject.getValue("refresh_token").jsonPrimitive.content
+
+        val foreignRefresh = refresh(refreshToken, userAgent = "FitnessQA/2")
+        assertEquals(401, foreignRefresh.status.value)
+        assertEquals("SessionNotFound", foreignRefresh.json().getValue("error").jsonObject.code())
+
+        val originalRefresh = refresh(refreshToken, userAgent = "FitnessQA/1")
+        assertEquals(200, originalRefresh.status.value)
+        val data = originalRefresh.json().getValue("data").jsonObject
+        assertTrue(data.getValue("access_token").jsonPrimitive.content.isNotBlank())
+        assertFalse("refresh_token" in data)
+        assertEquals(1L, number("SELECT count(*) FROM sessions"))
+        assertEquals("FitnessQA/1", value("SELECT user_agent FROM sessions"))
+    }
 }
 
 private const val ISSUE = "POST /login/get-otp"

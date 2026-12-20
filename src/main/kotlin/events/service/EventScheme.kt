@@ -42,14 +42,14 @@ class EventService(
         """
         private const val SELECT_BY_ID =
             "SELECT e.id, e.relationship_id, e.start_time, e.end_time, e.is_cancelled, e.comment " +
-                    "FROM EVENTS e " +
-                    "JOIN RELATIONSHIPS r ON r.id = e.relationship_id " +
-                    "WHERE e.id = ? AND r.coach_id = ? AND NOT r.is_deleted;"
+                "FROM EVENTS e " +
+                "JOIN RELATIONSHIPS r ON r.id = e.relationship_id " +
+                "WHERE e.id = ? AND r.coach_id = ? AND NOT r.is_deleted;"
         private const val SELECT_BY_TIME =
             "SELECT e.id, e.relationship_id, e.start_time, e.end_time, e.is_cancelled, e.comment " +
-                    "FROM EVENTS e " +
-                    "JOIN RELATIONSHIPS r ON r.id = e.relationship_id " +
-                    "WHERE r.coach_id = ? AND NOT r.is_deleted AND e.start_time >= ? AND e.end_time <= ?;"
+                "FROM EVENTS e " +
+                "JOIN RELATIONSHIPS r ON r.id = e.relationship_id " +
+                "WHERE r.coach_id = ? AND NOT r.is_deleted AND e.start_time >= ? AND e.end_time <= ?;"
 
         private const val DELETE =
             "DELETE FROM EVENTS WHERE id = ? AND relationship_id IN (SELECT id FROM RELATIONSHIPS WHERE coach_id = ? AND NOT is_deleted)"
@@ -78,76 +78,81 @@ class EventService(
                 if (connection.metaData.databaseProductName == "PostgreSQL") {
                     statement.executeUpdate(
                         "CREATE INDEX IF NOT EXISTS events_active_schedule_idx " +
-                            "ON events(relationship_id, start_time, id) WHERE is_cancelled = FALSE"
+                            "ON events(relationship_id, start_time, id) WHERE is_cancelled = FALSE",
                     )
                 }
             }
         }
     }
 
-    suspend fun readById(id: Long, coachId: Long): Event? = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(SELECT_BY_ID).use { statement: PreparedStatement ->
-                statement.setLong(1, id)
-                statement.setLong(2, coachId)
-                val resultSet = statement.executeQuery()
-
-                if (resultSet.next()) {
-                    val startTime = resultSet.getTimestamp("start_time")
-                    val endTime = resultSet.getTimestamp("end_time")
-                    val comment = resultSet.getString("comment")
-                    val isCancelled = resultSet.getBoolean("is_cancelled")
-                    val relationshipId = resultSet.getLong("relationship_id")
-                    Event(
-                        id = id,
-                        startTime = startTime,
-                        endTime = endTime,
-                        comment = comment,
-                        isCancelled = isCancelled,
-                        relationshipId = relationshipId
-                    )
-                } else {
-                    null
-                }
-            }
-        }
-    }
-
-    suspend fun readByTime(
+    suspend fun readById(
+        id: Long,
         coachId: Long,
-        startTime: Timestamp,
-        endTime: Timestamp
-    ): List<Event> = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(SELECT_BY_TIME).use { statement: PreparedStatement ->
-                statement.setLong(1, coachId)
-                statement.setTimestamp(2, startTime)
-                statement.setTimestamp(3, endTime)
-                val resultSet = statement.executeQuery()
-                val result = mutableListOf<Event>()
+    ): Event? =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(SELECT_BY_ID).use { statement: PreparedStatement ->
+                    statement.setLong(1, id)
+                    statement.setLong(2, coachId)
+                    val resultSet = statement.executeQuery()
 
-                while (resultSet.next()) {
-                    val id = resultSet.getLong("id")
-                    val startTime = resultSet.getTimestamp("start_time")
-                    val endTime = resultSet.getTimestamp("end_time")
-                    val comment = resultSet.getString("comment")
-                    val isCancelled = resultSet.getBoolean("is_cancelled")
-                    val relationshipId = resultSet.getLong("relationship_id")
-                    result.add(
+                    if (resultSet.next()) {
+                        val startTime = resultSet.getTimestamp("start_time")
+                        val endTime = resultSet.getTimestamp("end_time")
+                        val comment = resultSet.getString("comment")
+                        val isCancelled = resultSet.getBoolean("is_cancelled")
+                        val relationshipId = resultSet.getLong("relationship_id")
                         Event(
                             id = id,
                             startTime = startTime,
                             endTime = endTime,
                             comment = comment,
                             isCancelled = isCancelled,
-                            relationshipId = relationshipId
+                            relationshipId = relationshipId,
                         )
-                    )
+                    } else {
+                        null
+                    }
                 }
-                result.toList()
             }
         }
-    }
+
+    suspend fun readByTime(
+        coachId: Long,
+        startTime: Timestamp,
+        endTime: Timestamp,
+    ): List<Event> =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(SELECT_BY_TIME).use { statement: PreparedStatement ->
+                    statement.setLong(1, coachId)
+                    statement.setTimestamp(2, startTime)
+                    statement.setTimestamp(3, endTime)
+                    val resultSet = statement.executeQuery()
+                    val result = mutableListOf<Event>()
+
+                    while (resultSet.next()) {
+                        val id = resultSet.getLong("id")
+                        val startTime = resultSet.getTimestamp("start_time")
+                        val endTime = resultSet.getTimestamp("end_time")
+                        val comment = resultSet.getString("comment")
+                        val isCancelled = resultSet.getBoolean("is_cancelled")
+                        val relationshipId = resultSet.getLong("relationship_id")
+                        result.add(
+                            Event(
+                                id = id,
+                                startTime = startTime,
+                                endTime = endTime,
+                                comment = comment,
+                                isCancelled = isCancelled,
+                                relationshipId = relationshipId,
+                            ),
+                        )
+                    }
+                    result.toList()
+                }
+            }
+        }
 
     suspend fun getRemainingCountsByRelationshipIds(relationshipIds: List<Long>): Map<Long, Int> =
         withContext(dispatcherProvider.io()) {
@@ -167,14 +172,18 @@ class EventService(
             }
         }
 
-    suspend fun delete(id: Long, coachId: Long): Boolean = withContext(dispatcherProvider.io()) {
-        getConnection().use { connection ->
-            connection.prepareStatement(DELETE).use { statement: PreparedStatement ->
-                statement.setLong(1, id)
-                statement.setLong(2, coachId)
-                val deletedCount = statement.executeUpdate()
-                deletedCount > 0
+    suspend fun delete(
+        id: Long,
+        coachId: Long,
+    ): Boolean =
+        withContext(dispatcherProvider.io()) {
+            getConnection().use { connection ->
+                connection.prepareStatement(DELETE).use { statement: PreparedStatement ->
+                    statement.setLong(1, id)
+                    statement.setLong(2, coachId)
+                    val deletedCount = statement.executeUpdate()
+                    deletedCount > 0
+                }
             }
         }
-    }
 }

@@ -4,7 +4,10 @@ import ru.alexbur.backend.base.response.ErrorResponse
 import ru.alexbur.backend.base.response.ErrorWrapperResponse
 import ru.alexbur.backend.di.BaseModule
 
-enum class FitnessManagerErrors(val code: String, val message: String) {
+enum class FitnessManagerErrors(
+    val code: String,
+    val message: String,
+) {
     UNKNOWN_TOKEN("UnknownToken", "Неизвестный токен"),
     UNKNOWN_USER("UnknownUser", "Неизвестный пользователь"),
     SESSION_NOT_FOUND("SessionNotFound", "У данного пользователя отсутствует сессия, необходимо авторизоваться заново"),
@@ -18,7 +21,8 @@ enum class FitnessManagerErrors(val code: String, val message: String) {
     ERROR_DELETE("ErrorDelete", "Ошибка удаления данных"),
     UNKNOWN_LINKING_CODE("UnknownLinkingCode", "Неизвестный код для связи тренера и клиента"),
     EXPIRED_LINKING_CODE(
-        "ExpiredLinkingCode", "У вашего кода истекло время использования. Попросите тренера сделать новый"
+        "ExpiredLinkingCode",
+        "У вашего кода истекло время использования. Попросите тренера сделать новый",
     ),
     UNKNOWN_HISTORY_WEIGHT("UnknownHistoryWeight", "Неизвестный идентификатор веса"),
     EDITING_IS_PROHIBITED("EditingIsProhibited", "Историю веса запрещено редактировать всем, кроме тренера"),
@@ -29,18 +33,19 @@ enum class FitnessManagerErrors(val code: String, val message: String) {
     UNKNOWN_ERROR("UnknownError", "Неизвестная ошибка"),
 }
 
-fun createBadRequestError(error: FitnessManagerErrors): ErrorWrapperResponse {
-    return createBadRequestError(error.code, error.message)
-}
+fun createBadRequestError(error: FitnessManagerErrors): ErrorWrapperResponse = createBadRequestError(error.code, error.message)
 
-fun createBadRequestError(code: String, message: String): ErrorWrapperResponse {
-    return ErrorWrapperResponse(
-        error = BaseModule.json.encodeToJsonElement(
-            ErrorResponse.serializer(),
-            ErrorResponse(
-                code = code,
-                message = message
-            )
-        )
+fun createBadRequestError(
+    code: String,
+    message: String,
+): ErrorWrapperResponse =
+    ErrorWrapperResponse(
+        error =
+            BaseModule.json.encodeToJsonElement(
+                ErrorResponse.serializer(),
+                ErrorResponse(
+                    code = code,
+                    message = message,
+                ),
+            ),
     )
-}

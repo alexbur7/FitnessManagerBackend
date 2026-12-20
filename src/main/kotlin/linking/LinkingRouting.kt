@@ -6,7 +6,6 @@ import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import java.security.SecureRandom
 import kotlinx.coroutines.withContext
 import ru.alexbur.backend.auth.service.UserInfo
 import ru.alexbur.backend.auth.service.UserService
@@ -27,6 +26,7 @@ import ru.alexbur.backend.linking.service.LinkingService
 import ru.alexbur.backend.mobile.fail
 import ru.alexbur.backend.relationships.service.RelationshipCreate
 import ru.alexbur.backend.relationships.service.RelationshipsService
+import java.security.SecureRandom
 
 internal const val LINKING_CODE_LENGTH = 8
 private const val EXPIRED_LINKING_CODE_HOUR = 24L
@@ -35,7 +35,7 @@ internal fun Application.configureLinkingRouting(
     linkingService: LinkingService,
     relationshipsService: RelationshipsService,
     userService: UserService,
-    dispatcherProvider: DispatcherProvider
+    dispatcherProvider: DispatcherProvider,
 ) {
     routing {
         authenticate("auth-jwt") {
@@ -43,10 +43,11 @@ internal fun Application.configureLinkingRouting(
                 val userId = call.getUserId() ?: return@post
                 val request = call.receive<LinkingCreateRequest>()
 
-                val linkingInfo = linkingService.readByCoachId(
-                    coachId = userId,
-                    clientId = request.clientId
-                )
+                val linkingInfo =
+                    linkingService.readByCoachId(
+                        coachId = userId,
+                        clientId = request.clientId,
+                    )
 
                 // если код уже есть для данной связки тренера и клиента, и он не протух, то возвращаем его
                 if (linkingInfo != null && compareTimeWithCurrent(linkingInfo.createdDate, EXPIRED_LINKING_CODE_HOUR)) {
@@ -55,11 +56,12 @@ internal fun Application.configureLinkingRouting(
                     return@post
                 }
 
-                val code = generateAndStoreUniqueCode(
-                    coachId = userId,
-                    clientId = request.clientId,
-                    service = linkingService
-                )
+                val code =
+                    generateAndStoreUniqueCode(
+                        coachId = userId,
+                        clientId = request.clientId,
+                        service = linkingService,
+                    )
 
                 val response = LinkingInfoResponse(code).toSuccess(LinkingInfoResponse.serializer())
                 call.respond(HttpStatusCode.OK, response)
@@ -73,7 +75,7 @@ internal fun Application.configureLinkingRouting(
                 if (linkingInfo == null || userId != linkingInfo.clientId || userId == linkingInfo.coachId) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.UNKNOWN_LINKING_CODE)
+                        createBadRequestError(FitnessManagerErrors.UNKNOWN_LINKING_CODE),
                     )
                     return@post
                 }
@@ -81,7 +83,7 @@ internal fun Application.configureLinkingRouting(
                 if (!compareTimeWithCurrent(linkingInfo.createdDate, EXPIRED_LINKING_CODE_HOUR)) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.EXPIRED_LINKING_CODE)
+                        createBadRequestError(FitnessManagerErrors.EXPIRED_LINKING_CODE),
                     )
                     return@post
                 }
@@ -89,7 +91,7 @@ internal fun Application.configureLinkingRouting(
                 if (userInfo == null) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.UNKNOWN_USER)
+                        createBadRequestError(FitnessManagerErrors.UNKNOWN_USER),
                     )
                     return@post
                 }
@@ -110,14 +112,19 @@ private suspend fun Application.bind(
     withContext(dispatcherProvider.io()) {
         transaction { connection ->
             relationshipsService.create(
-                RelationshipCreate(coachId = linkingInfo.coachId, clientId = userInfo.userId), connection
+                RelationshipCreate(coachId = linkingInfo.coachId, clientId = userInfo.userId),
+                connection,
             ) ?: fail(409, "ALREADY_CONNECTED", "Тренер уже добавлен.")
             linkingService.delete(linkingInfo.id, connection)
         }
     }
 }
 
-private suspend fun generateAndStoreUniqueCode(coachId: Long, clientId: Long, service: LinkingService): String {
+private suspend fun generateAndStoreUniqueCode(
+    coachId: Long,
+    clientId: Long,
+    service: LinkingService,
+): String {
     var code: String
     do {
         code = generateUniqueCode()
@@ -127,8 +134,8 @@ private suspend fun generateAndStoreUniqueCode(coachId: Long, clientId: Long, se
             coachId = coachId,
             clientId = clientId,
             code = code,
-            createdDate = getCurrentTimestamp()
-        )
+            createdDate = getCurrentTimestamp(),
+        ),
     )
     return code
 }

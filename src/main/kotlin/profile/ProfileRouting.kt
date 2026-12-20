@@ -32,11 +32,12 @@ internal fun Application.configureProfileRouting() {
                             fail(422, "INVALID_PREFERENCE", "Укажите true или false для настройки уведомлений.")
                         }
                     }
-                    val patch = try {
-                        Json.decodeFromJsonElement<AccountPatch>(body)
-                    } catch (_: SerializationException) {
-                        invalid("Проверьте названия и типы полей профиля.")
-                    }
+                    val patch =
+                        try {
+                            Json.decodeFromJsonElement<AccountPatch>(body)
+                        } catch (_: SerializationException) {
+                            invalid("Проверьте названия и типы полей профиля.")
+                        }
                     db.patchAccount(me, patch)
                     Json.encodeToJsonElement(db.account(me.id))
                 }

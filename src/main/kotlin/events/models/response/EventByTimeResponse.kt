@@ -6,5 +6,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 class EventByTimeResponse(
     @SerialName("activities")
-    val activities: List<EventResponse>
+    val activities: List<EventResponse>,
 )

@@ -26,7 +26,6 @@ internal fun Application.configureHistoryWeightRouting(
     relationshipsService: RelationshipsService,
     mapper: HistoryWeightMapper,
 ) {
-
     routing {
         authenticate("auth-jwt") {
             put("/history-weight/{id}") {
@@ -45,12 +44,14 @@ internal fun Application.configureHistoryWeightRouting(
                 if (!isUpdated) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.DONT_EDITING_WEIGHT)
+                        createBadRequestError(FitnessManagerErrors.DONT_EDITING_WEIGHT),
                     )
                     return@put
                 }
-                val response = mapper
-                    .map(historyWeight.copy(weightGm = request.weightGm)).toSuccess(HistoryWeightResponse.serializer())
+                val response =
+                    mapper
+                        .map(historyWeight.copy(weightGm = request.weightGm))
+                        .toSuccess(HistoryWeightResponse.serializer())
                 call.respond(HttpStatusCode.OK, response)
             }
 
@@ -66,7 +67,7 @@ internal fun Application.configureHistoryWeightRouting(
                 if (!isDeleted) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.DONT_DELETED_WEIGHT)
+                        createBadRequestError(FitnessManagerErrors.DONT_DELETED_WEIGHT),
                     )
                     return@delete
                 }
@@ -107,7 +108,7 @@ private suspend fun RoutingContext.getHistoryWeight(
     if (historyWeight == null) {
         call.respond(
             HttpStatusCode.BadRequest,
-            createBadRequestError(FitnessManagerErrors.UNKNOWN_HISTORY_WEIGHT)
+            createBadRequestError(FitnessManagerErrors.UNKNOWN_HISTORY_WEIGHT),
         )
         return null
     }

@@ -9,9 +9,7 @@ import ru.alexbur.backend.auth.jwt.JwtHelper.Companion.USER_ID_KEY
 import ru.alexbur.backend.base.errors.FitnessManagerErrors
 import ru.alexbur.backend.base.errors.createBadRequestError
 
-fun RoutingCall.getUserAgent(): String {
-    return request.headers["user-agent"] ?: "DefaultAgent"
-}
+fun RoutingCall.getUserAgent(): String = request.headers["user-agent"] ?: "DefaultAgent"
 
 suspend fun RoutingCall.getUserId(): Long? {
     val principal = authentication.principal<JWTPrincipal>()

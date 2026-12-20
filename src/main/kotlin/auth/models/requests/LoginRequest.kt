@@ -8,5 +8,5 @@ internal class LoginRequest(
     @SerialName("challenge_id")
     val challengeId: String,
     @SerialName("otp")
-    val otp: String
+    val otp: String,
 )

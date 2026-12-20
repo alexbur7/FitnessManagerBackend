@@ -19,11 +19,12 @@ internal fun Application.configureCalendarRouting() {
         authenticate("auth-jwt") {
             post("/calendar/appointments") {
                 call.mobile(null) { db, me, body ->
-                    val role = when (body.string("role")) {
-                        "client" -> ProfileType.CLIENT
-                        "trainer" -> ProfileType.COACH
-                        else -> invalid("Укажите роль тренера или клиента.")
-                    }
+                    val role =
+                        when (body.string("role")) {
+                            "client" -> ProfileType.CLIENT
+                            "trainer" -> ProfileType.COACH
+                            else -> invalid("Укажите роль тренера или клиента.")
+                        }
                     if (role != me.role) forbidden()
                     val first = parseDay(body.string("start_date")) ?: invalid("Проверьте дату начала периода.")
                     val last = parseDay(body.string("end_date")) ?: invalid("Проверьте дату окончания периода.")
@@ -31,21 +32,22 @@ internal fun Application.configureCalendarRouting() {
                     val zone = parseZone(body.string("time_zone")) ?: invalid("Проверьте часовой пояс.")
                     val rows = CalendarService(db, me).schedule(first, last, zone)
                     val now = Instant.now()
-                    val appointments = rows.map {
-                        val start = it.start.atZone(zone)
-                        AppointmentResponse(
-                            id = it.id,
-                            relationshipId = publicRelationshipId(it.relationshipId),
-                            date = start.toLocalDate().toString(),
-                            day = start.dayOfMonth,
-                            time = start.format(timeFormat),
-                            endTime = it.end.atZone(zone).format(timeFormat),
-                            title = it.title,
-                            client = it.client,
-                            trainer = it.trainer,
-                            status = it.status(now),
-                        )
-                    }
+                    val appointments =
+                        rows.map {
+                            val start = it.start.atZone(zone)
+                            AppointmentResponse(
+                                id = it.id,
+                                relationshipId = publicRelationshipId(it.relationshipId),
+                                date = start.toLocalDate().toString(),
+                                day = start.dayOfMonth,
+                                time = start.format(timeFormat),
+                                endTime = it.end.atZone(zone).format(timeFormat),
+                                title = it.title,
+                                client = it.client,
+                                trainer = it.trainer,
+                                status = it.status(now),
+                            )
+                        }
                     buildJsonObject { put("appointments", BaseModule.json.encodeToJsonElement(appointments)) }
                 }
             }
@@ -55,7 +57,7 @@ internal fun Application.configureCalendarRouting() {
                     val draft = appointmentDraft(body)
                     val ids = CalendarService(db, me).save(draft.events, draft.title)
                     BaseModule.json.encodeToJsonElement(
-                        CreatedAppointmentsResponse(ids, publicRelationshipId(draft.relationshipId), draft.dates)
+                        CreatedAppointmentsResponse(ids, publicRelationshipId(draft.relationshipId), draft.dates),
                     )
                 }
             }
@@ -70,7 +72,10 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun Appointment.status(now: Instant) = if (now >= start && now < end) "ACTIVE" else "SOON"
 
-private fun Route.daySchedule(collection: String, role: ProfileType) {
+private fun Route.daySchedule(
+    collection: String,
+    role: ProfileType,
+) {
     get("/relationships/$collection/{relationships_id}/trainings") {
         val relationship = call.parameters["relationships_id"]
         val date = call.request.queryParameters["date"]
@@ -78,16 +83,17 @@ private fun Route.daySchedule(collection: String, role: ProfileType) {
             val day = parseDay(date) ?: fail(400, "INVALID_DATE", "Укажите дату тренировки в формате ГГГГ-ММ-ДД.")
             val rows = CalendarService(db, me).schedule(day, day, me.zone, relationshipId(relationship))
             val now = Instant.now()
-            val trainings = rows.map {
-                TrainingResponse(
-                    id = it.id,
-                    start = it.start.atZone(me.zone).format(timeFormat),
-                    end = it.end.atZone(me.zone).format(timeFormat),
-                    minutes = Duration.between(it.start, it.end).toMinutes(),
-                    title = it.title,
-                    status = it.status(now),
-                )
-            }
+            val trainings =
+                rows.map {
+                    TrainingResponse(
+                        id = it.id,
+                        start = it.start.atZone(me.zone).format(timeFormat),
+                        end = it.end.atZone(me.zone).format(timeFormat),
+                        minutes = Duration.between(it.start, it.end).toMinutes(),
+                        title = it.title,
+                        status = it.status(now),
+                    )
+                }
             buildJsonObject { put("trainings", BaseModule.json.encodeToJsonElement(trainings)) }
         }
     }

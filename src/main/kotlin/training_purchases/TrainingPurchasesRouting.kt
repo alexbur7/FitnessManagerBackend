@@ -32,7 +32,7 @@ internal fun Application.configureTrainingPurchasesRouting(
                 if (typeProfile != ProfileType.COACH) {
                     call.respond(
                         HttpStatusCode.Forbidden,
-                        createBadRequestError(FitnessManagerErrors.INVALID_PROFILE_TYPE_COACH)
+                        createBadRequestError(FitnessManagerErrors.INVALID_PROFILE_TYPE_COACH),
                     )
                     return@post
                 }
@@ -40,22 +40,24 @@ internal fun Application.configureTrainingPurchasesRouting(
                 if (!relationshipsService.isCoachOfRelationship(userId, request.relationshipsId)) {
                     call.respond(
                         HttpStatusCode.Forbidden,
-                        createBadRequestError(FitnessManagerErrors.UNKNOWN_CLIENT_CARD)
+                        createBadRequestError(FitnessManagerErrors.UNKNOWN_CLIENT_CARD),
                     )
                     return@post
                 }
-                val purchase = service.create(
-                    TrainingPurchaseCreate(
-                        relationshipsId = request.relationshipsId,
-                        eventCounts = request.eventCounts,
+                val purchase =
+                    service.create(
+                        TrainingPurchaseCreate(
+                            relationshipsId = request.relationshipsId,
+                            eventCounts = request.eventCounts,
+                        ),
                     )
-                )
-                val response = TrainingPurchaseResponse(
-                    id = purchase.id,
-                    relationshipsId = purchase.relationshipsId,
-                    eventCounts = purchase.eventCounts,
-                    purchaseDate = purchase.purchaseDate,
-                ).toSuccess(TrainingPurchaseResponse.serializer())
+                val response =
+                    TrainingPurchaseResponse(
+                        id = purchase.id,
+                        relationshipsId = purchase.relationshipsId,
+                        eventCounts = purchase.eventCounts,
+                        purchaseDate = purchase.purchaseDate,
+                    ).toSuccess(TrainingPurchaseResponse.serializer())
                 call.respond(HttpStatusCode.OK, response)
             }
 
@@ -65,7 +67,7 @@ internal fun Application.configureTrainingPurchasesRouting(
                 if (typeProfile != ProfileType.COACH) {
                     call.respond(
                         HttpStatusCode.Forbidden,
-                        createBadRequestError(FitnessManagerErrors.INVALID_PROFILE_TYPE_COACH)
+                        createBadRequestError(FitnessManagerErrors.INVALID_PROFILE_TYPE_COACH),
                     )
                     return@get
                 }
@@ -73,28 +75,30 @@ internal fun Application.configureTrainingPurchasesRouting(
                 if (relationshipsId == null) {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        createBadRequestError(FitnessManagerErrors.UNKNOWN_ID)
+                        createBadRequestError(FitnessManagerErrors.UNKNOWN_ID),
                     )
                     return@get
                 }
                 if (!relationshipsService.isParticipantOfRelationship(userId, relationshipsId)) {
                     call.respond(
                         HttpStatusCode.Forbidden,
-                        createBadRequestError(FitnessManagerErrors.UNKNOWN_CLIENT_CARD)
+                        createBadRequestError(FitnessManagerErrors.UNKNOWN_CLIENT_CARD),
                     )
                     return@get
                 }
                 val purchases = service.getByRelationshipId(relationshipsId)
-                val response = TrainingPurchasesResponse(
-                    purchases = purchases.map { purchase ->
-                        TrainingPurchaseResponse(
-                            id = purchase.id,
-                            relationshipsId = purchase.relationshipsId,
-                            eventCounts = purchase.eventCounts,
-                            purchaseDate = purchase.purchaseDate,
-                        )
-                    }
-                ).toSuccess(TrainingPurchasesResponse.serializer())
+                val response =
+                    TrainingPurchasesResponse(
+                        purchases =
+                            purchases.map { purchase ->
+                                TrainingPurchaseResponse(
+                                    id = purchase.id,
+                                    relationshipsId = purchase.relationshipsId,
+                                    eventCounts = purchase.eventCounts,
+                                    purchaseDate = purchase.purchaseDate,
+                                )
+                            },
+                    ).toSuccess(TrainingPurchasesResponse.serializer())
                 call.respond(HttpStatusCode.OK, response)
             }
         }

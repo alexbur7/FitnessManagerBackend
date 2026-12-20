@@ -16,7 +16,10 @@ internal data class RelationshipRow(
     val weightGrams: Int?,
 )
 
-internal data class RelationshipPage(val total: Int, val rows: List<RelationshipRow>)
+internal data class RelationshipPage(
+    val total: Int,
+    val rows: List<RelationshipRow>,
+)
 
 internal fun Connection.relationships(
     userId: Long,
@@ -26,18 +29,22 @@ internal fun Connection.relationships(
     limit: Int = 1,
     offset: Int = 0,
 ): RelationshipPage {
-    val (owner, person) = when (role) {
-        ProfileType.COACH -> "coach_id" to "client_id"
-        ProfileType.CLIENT -> "client_id" to "coach_id"
-        else -> error("Role required")
-    }
-    val healthData = if (role == ProfileType.COACH && id != null) {
-        """
+    val (owner, person) =
+        when (role) {
+            ProfileType.COACH -> "coach_id" to "client_id"
+            ProfileType.CLIENT -> "client_id" to "coach_id"
+            else -> error("Role required")
+        }
+    val healthData =
+        if (role == ProfileType.COACH && id != null) {
+            """
         p.height_cm, p.date_birthday,
         (SELECT weight_gm FROM history_weight WHERE client_id = r.client_id
          ORDER BY measurement_date DESC, id DESC LIMIT 1) AS weight_gm
         """
-    } else "NULL::int AS height_cm, NULL::date AS date_birthday, NULL::int AS weight_gm"
+        } else {
+            "NULL::int AS height_cm, NULL::date AS date_birthday, NULL::int AS weight_gm"
+        }
 
     // Счётчики тренировок нужны только на странице, общее число совпадений — даже за её пределами.
     val sql = """
@@ -74,7 +81,13 @@ internal fun Connection.relationships(
         stmt.setLong(index++, userId)
         if (id != null) stmt.setLong(index++, id)
         // В локали C оператор ILIKE не меняет регистр кириллицы. Нормализуем обе стороны.
-        val term = query.trim().lowercase().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        val term =
+            query
+                .trim()
+                .lowercase()
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_")
         stmt.setString(index++, "%$term%")
         stmt.setInt(index++, limit)
         stmt.setInt(index, offset)
@@ -85,12 +98,18 @@ internal fun Connection.relationships(
                 total = rs.getInt("total")
                 val relationshipId = rs.getLong("id")
                 if (rs.wasNull()) break
-                rows += RelationshipRow(
-                    relationshipId, rs.getString("first_name"), rs.getString("second_name"),
-                    rs.getObject("created_at", java.time.LocalDateTime::class.java).toLocalDate(),
-                    rs.getInt("completed"), rs.getInt("remaining"), rs.getObject("height_cm") as Int?,
-                    rs.getObject("date_birthday", LocalDate::class.java), rs.getObject("weight_gm") as Int?,
-                )
+                rows +=
+                    RelationshipRow(
+                        relationshipId,
+                        rs.getString("first_name"),
+                        rs.getString("second_name"),
+                        rs.getObject("created_at", java.time.LocalDateTime::class.java).toLocalDate(),
+                        rs.getInt("completed"),
+                        rs.getInt("remaining"),
+                        rs.getObject("height_cm") as Int?,
+                        rs.getObject("date_birthday", LocalDate::class.java),
+                        rs.getObject("weight_gm") as Int?,
+                    )
             }
             RelationshipPage(total, rows)
         }

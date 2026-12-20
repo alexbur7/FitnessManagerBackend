@@ -4,15 +4,18 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.time.ZoneId
 
-fun getCurrentTimestamp(): Timestamp {
-    return Timestamp.from(Instant.now())
-}
+fun getCurrentTimestamp(): Timestamp = Timestamp.from(Instant.now())
 
-fun compareTimeWithCurrent(time: Timestamp, hours: Long): Boolean {
-    val localDateTime = time.toInstant()
-        .atZone(ZoneId.systemDefault())
-        .toLocalDateTime()
-        .plusHours(hours)
+fun compareTimeWithCurrent(
+    time: Timestamp,
+    hours: Long,
+): Boolean {
+    val localDateTime =
+        time
+            .toInstant()
+            .atZone(ZoneId.systemDefault())
+            .toLocalDateTime()
+            .plusHours(hours)
     val newTime = Timestamp.valueOf(localDateTime)
 
     val currentTime = getCurrentTimestamp()

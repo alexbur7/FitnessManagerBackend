@@ -33,8 +33,11 @@ internal fun Application.configureInvitationsRouting() {
                     if (trainer.firstName.isNullOrBlank() || trainer.lastName.isNullOrBlank() ||
                         trainer.specialty.isNullOrBlank() || trainer.experienceYears == null
                     ) {
-                        fail(400, "TRAINER_PROFILE_INCOMPLETE",
-                            "Для приглашения тренеру нужно указать имя, фамилию, специализацию и стаж.")
+                        fail(
+                            400,
+                            "TRAINER_PROFILE_INCOMPLETE",
+                            "Для приглашения тренеру нужно указать имя, фамилию, специализацию и стаж.",
+                        )
                     }
                     buildJsonObject {
                         put("first_name", trainer.firstName)
@@ -56,13 +59,21 @@ internal fun Application.configureInvitationsRouting() {
     }
 }
 
-private fun Invitation?.response() = buildJsonObject {
-    val invitation = this@response
-    put("invitation", if (invitation == null) JsonNull else buildJsonObject {
-        put("code", invitation.code)
-        put("expires_on", invitation.expiresOn.toString())
-    })
-}
+private fun Invitation?.response() =
+    buildJsonObject {
+        val invitation = this@response
+        put(
+            "invitation",
+            if (invitation == null) {
+                JsonNull
+            } else {
+                buildJsonObject {
+                    put("code", invitation.code)
+                    put("expires_on", invitation.expiresOn.toString())
+                }
+            },
+        )
+    }
 
 // Предпросмотр и подключение расходуют один лимит на клиента в рамках экземпляра приложения.
 private class InvitationAttempts {

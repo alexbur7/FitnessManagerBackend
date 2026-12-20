@@ -20,18 +20,22 @@ internal data class Appointment(
 )
 
 /** Все операции используют соединение текущей транзакции, включая запись ответа Idempotency-Key. */
-internal class CalendarService(private val db: Connection, private val me: MobileUser) {
+internal class CalendarService(
+    private val db: Connection,
+    private val me: MobileUser,
+) {
     fun schedule(
         first: LocalDate,
         last: LocalDate,
         zone: ZoneId,
         relationship: Long? = null,
     ): List<Appointment> {
-        val owner = when (me.role) {
-            ProfileType.COACH -> "coach_id"
-            ProfileType.CLIENT -> "client_id"
-            else -> forbidden()
-        }
+        val owner =
+            when (me.role) {
+                ProfileType.COACH -> "coach_id"
+                ProfileType.CLIENT -> "client_id"
+                else -> forbidden()
+            }
         // LEFT JOIN сохраняет активную связь даже в день без тренировок.
         val query = """
             SELECT e.id, r.id AS relationship_id, e.start_time, e.end_time, e.title,
@@ -59,17 +63,19 @@ internal class CalendarService(private val db: Connection, private val me: Mobil
                 buildList {
                     do {
                         val eventId = rs.getLong("id")
-                        if (!rs.wasNull()) add(
-                            Appointment(
-                                id = eventId,
-                                relationshipId = rs.getLong("relationship_id"),
-                                start = rs.getTimestamp("start_time").toInstant(),
-                                end = rs.getTimestamp("end_time").toInstant(),
-                                title = rs.getString("title"),
-                                client = rs.getString("client_name"),
-                                trainer = rs.getString("trainer_name"),
+                        if (!rs.wasNull()) {
+                            add(
+                                Appointment(
+                                    id = eventId,
+                                    relationshipId = rs.getLong("relationship_id"),
+                                    start = rs.getTimestamp("start_time").toInstant(),
+                                    end = rs.getTimestamp("end_time").toInstant(),
+                                    title = rs.getString("title"),
+                                    client = rs.getString("client_name"),
+                                    trainer = rs.getString("trainer_name"),
+                                ),
                             )
-                        )
+                        }
                     } while (rs.next())
                 }
             }
@@ -77,7 +83,11 @@ internal class CalendarService(private val db: Connection, private val me: Mobil
     }
 
     /** Общая проверка занятости для мобильного календаря и старых POST/PUT. */
-    fun save(items: List<EventCreate>, title: String, editId: Long? = null): List<Long> {
+    fun save(
+        items: List<EventCreate>,
+        title: String,
+        editId: Long? = null,
+    ): List<Long> {
         val relationship = items.first().relationshipId
         require(editId == null || items.size == 1)
         require(items.all { it.relationshipId == relationship })
@@ -94,9 +104,13 @@ internal class CalendarService(private val db: Connection, private val me: Mobil
         }
     }
 
-    private fun clientId(relationship: Long, lock: Boolean): Long {
-        val query = "SELECT client_id FROM relationships WHERE id = ? AND coach_id = ? AND NOT is_deleted" +
-            if (lock) " FOR UPDATE" else ""
+    private fun clientId(
+        relationship: Long,
+        lock: Boolean,
+    ): Long {
+        val query =
+            "SELECT client_id FROM relationships WHERE id = ? AND coach_id = ? AND NOT is_deleted" +
+                if (lock) " FOR UPDATE" else ""
         return db.prepareStatement(query).use { stmt ->
             stmt.setLong(1, relationship)
             stmt.setLong(2, me.id)
@@ -138,7 +152,11 @@ internal class CalendarService(private val db: Connection, private val me: Mobil
         }
     }
 
-    private fun overlaps(client: Long, event: EventCreate, editId: Long?): Boolean {
+    private fun overlaps(
+        client: Long,
+        event: EventCreate,
+        editId: Long?,
+    ): Boolean {
         val query = """
             SELECT 1 FROM events e JOIN relationships r ON r.id = e.relationship_id
             WHERE NOT r.is_deleted AND e.is_cancelled = FALSE
@@ -159,15 +177,20 @@ internal class CalendarService(private val db: Connection, private val me: Mobil
         }
     }
 
-    private fun write(event: EventCreate, title: String, editId: Long?): Long {
-        val query = if (editId == null) {
-            """INSERT INTO events(start_time, end_time, comment, relationship_id, is_cancelled, title)
+    private fun write(
+        event: EventCreate,
+        title: String,
+        editId: Long?,
+    ): Long {
+        val query =
+            if (editId == null) {
+                """INSERT INTO events(start_time, end_time, comment, relationship_id, is_cancelled, title)
                VALUES (?, ?, ?, ?, ?, ?)"""
-        } else {
-            // Старый API не передаёт название. При изменении не перезаписываем его.
-            """UPDATE events SET start_time = ?, end_time = ?, comment = ?, relationship_id = ?, is_cancelled = ?
+            } else {
+                // Старый API не передаёт название. При изменении не перезаписываем его.
+                """UPDATE events SET start_time = ?, end_time = ?, comment = ?, relationship_id = ?, is_cancelled = ?
                WHERE id = ?"""
-        }
+            }
         return db.prepareStatement(query, Statement.RETURN_GENERATED_KEYS).use { stmt ->
             stmt.setTimestamp(1, event.startTime)
             stmt.setTimestamp(2, event.endTime)

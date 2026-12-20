@@ -7,12 +7,11 @@ import ru.alexbur.backend.base.utils.DispatcherProvider
 
 object BaseModule {
     val dispatcherProvider: DispatcherProvider = DispatcherProvider()
-    val json = Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-    }
+    val json =
+        Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
 
-    fun provideJwtGenerator(application: Application): JwtHelper {
-        return JwtHelper(application)
-    }
+    fun provideJwtGenerator(application: Application): JwtHelper = JwtHelper(application)
 }

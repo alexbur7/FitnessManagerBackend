@@ -7,5 +7,5 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 class SuccessResponse(
     @SerialName("data")
-    val data: JsonElement
+    val data: JsonElement,
 )

@@ -18,10 +18,11 @@ fun Application.configureSecurity() {
         jwt("auth-jwt") {
             realm = jwtRealm
             verifier(
-                JWT.require(Algorithm.HMAC256(secret))
+                JWT
+                    .require(Algorithm.HMAC256(secret))
                     .withAudience(audience)
                     .withIssuer(issuer)
-                    .build()
+                    .build(),
             )
             validate { credential ->
                 if (credential.payload.audience.contains(audience)) JWTPrincipal(credential.payload) else null

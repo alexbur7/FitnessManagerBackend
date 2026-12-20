@@ -14,16 +14,17 @@ fun Application.initConnectionPool() {
     val user = environment.config.property("postgres.user").getString()
     val postgresPassword = environment.config.property("postgres.password").getString()
 
-    val config = HikariConfig().apply {
-        jdbcUrl = url
-        username = user
-        password = postgresPassword
-        maximumPoolSize = 10
-        minimumIdle = 2
-        connectionTimeout = 30_000
-        idleTimeout = 600_000
-        maxLifetime = 1_800_000
-    }
+    val config =
+        HikariConfig().apply {
+            jdbcUrl = url
+            username = user
+            password = postgresPassword
+            maximumPoolSize = 10
+            minimumIdle = 2
+            connectionTimeout = 30_000
+            idleTimeout = 600_000
+            maxLifetime = 1_800_000
+        }
     val pool = HikariDataSource(config)
     attributes.put(poolKey, pool)
     monitor.subscribe(ApplicationStopped) { pool.close() }

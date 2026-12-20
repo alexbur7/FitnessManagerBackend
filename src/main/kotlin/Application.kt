@@ -12,10 +12,10 @@ import relationships.configureRelationshipsRouting
 import ru.alexbur.backend.auth.configureLoginRouting
 import ru.alexbur.backend.auth.configureSecurity
 import ru.alexbur.backend.auth.service.EmailOtpDelivery
-import ru.alexbur.backend.auth.service.createEmailOtpTable
-import ru.alexbur.backend.auth.service.emailOtpFromEnvironment
 import ru.alexbur.backend.auth.service.SessionService
 import ru.alexbur.backend.auth.service.UserService
+import ru.alexbur.backend.auth.service.createEmailOtpTable
+import ru.alexbur.backend.auth.service.emailOtpFromEnvironment
 import ru.alexbur.backend.base.errors.createBadRequestError
 import ru.alexbur.backend.base.validators.setupValidators
 import ru.alexbur.backend.db.getConnection
@@ -45,7 +45,7 @@ fun main(args: Array<String>) {
     embeddedServer(
         Netty,
         port = 8080,
-        module = Application::module
+        module = Application::module,
     ).start(wait = true)
 }
 
@@ -66,7 +66,7 @@ internal fun Application.configureApplication(emailOtpDelivery: EmailOtpDelivery
         exception<RequestValidationException> { call, cause ->
             call.respond(
                 HttpStatusCode.BadRequest,
-                createBadRequestError("ValidationError", cause.reasons.joinToString())
+                createBadRequestError("ValidationError", cause.reasons.joinToString()),
             )
         }
     }

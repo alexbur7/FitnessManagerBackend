@@ -18,9 +18,12 @@ internal fun Connection.account(userId: Long): AccountResponse {
             val type = rs.getObject("type_profile") as? Int
             val name = listOfNotNull(rs.getString("second_name"), rs.getString("first_name"), rs.getString("middle_name"))
             return AccountResponse(
-                "person-$userId", name.joinToString(" "), rs.getString("email").orEmpty(),
+                "person-$userId",
+                name.joinToString(" "),
+                rs.getString("email").orEmpty(),
                 rs.getObject("date_birthday", LocalDate::class.java)?.toString(),
-                roles.keys.toList(), roles.entries.firstOrNull { it.value.value == type }?.key,
+                roles.keys.toList(),
+                roles.entries.firstOrNull { it.value.value == type }?.key,
                 rs.getObject("notifications_enabled") as? Boolean ?: true,
                 rs.getString("time_zone") ?: DEFAULT_ZONE,
             )
@@ -28,7 +31,10 @@ internal fun Connection.account(userId: Long): AccountResponse {
     }
 }
 
-internal fun Connection.patchAccount(me: MobileUser, patch: AccountPatch) {
+internal fun Connection.patchAccount(
+    me: MobileUser,
+    patch: AccountPatch,
+) {
     val changes = linkedMapOf<String, Any?>()
     patch.role?.let { role ->
         changes["type_profile"] = roles[role]?.value ?: fail(403, "ROLE_UNAVAILABLE", "Роль недоступна.")

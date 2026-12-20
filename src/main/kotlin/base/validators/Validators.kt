@@ -4,10 +4,10 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.requestvalidation.*
 import ru.alexbur.backend.auth.models.requests.GetOtpRequest
 import ru.alexbur.backend.auth.models.requests.LoginRequest
-import java.util.Locale
 import ru.alexbur.backend.linking.LINKING_CODE_LENGTH
 import ru.alexbur.backend.linking.models.request.LinkingConnectRequest
 import ru.alexbur.backend.linking.models.request.LinkingCreateRequest
+import java.util.Locale
 
 private val EMAIL_LOCAL = Regex("[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*")
 private val EMAIL_DOMAIN = Regex("[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+")
@@ -25,12 +25,18 @@ internal fun isLoginEmail(email: String): Boolean {
 fun Application.setupValidators() {
     install(RequestValidation) {
         validate<GetOtpRequest> { request ->
-            if (isLoginEmail(request.email.trim())) ValidationResult.Valid
-            else ValidationResult.Invalid("Укажите корректный e-mail.")
+            if (isLoginEmail(request.email.trim())) {
+                ValidationResult.Valid
+            } else {
+                ValidationResult.Invalid("Укажите корректный e-mail.")
+            }
         }
         validate<LoginRequest> { request ->
-            if (CHALLENGE_ID.matches(request.challengeId) && OTP.matches(request.otp)) ValidationResult.Valid
-            else ValidationResult.Invalid("Проверьте идентификатор запроса и шестизначный код.")
+            if (CHALLENGE_ID.matches(request.challengeId) && OTP.matches(request.otp)) {
+                ValidationResult.Valid
+            } else {
+                ValidationResult.Invalid("Проверьте идентификатор запроса и шестизначный код.")
+            }
         }
 
         validate<LinkingCreateRequest> { request ->

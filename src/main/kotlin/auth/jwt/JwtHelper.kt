@@ -11,14 +11,20 @@ import ru.alexbur.backend.base.utils.getCurrentTimestamp
 import java.util.*
 
 class JwtHelper(
-    private val application: Application
+    private val application: Application,
 ) {
-
     fun decodeToken(token: String): DecodedJWT? {
-        val secret = application.environment.config.property("jwt.secret").getString()
-        val issuer = application.environment.config.property("jwt.issuer").getString()
+        val secret =
+            application.environment.config
+                .property("jwt.secret")
+                .getString()
+        val issuer =
+            application.environment.config
+                .property("jwt.issuer")
+                .getString()
         return try {
-            JWT.require(Algorithm.HMAC256(secret))
+            JWT
+                .require(Algorithm.HMAC256(secret))
                 .withIssuer(issuer)
                 .build()
                 .verify(token)
@@ -28,10 +34,17 @@ class JwtHelper(
     }
 
     fun decodeTokenIgnoreExpiry(token: String): DecodedJWT? {
-        val secret = application.environment.config.property("jwt.secret").getString()
-        val issuer = application.environment.config.property("jwt.issuer").getString()
+        val secret =
+            application.environment.config
+                .property("jwt.secret")
+                .getString()
+        val issuer =
+            application.environment.config
+                .property("jwt.issuer")
+                .getString()
         return try {
-            JWT.require(Algorithm.HMAC256(secret))
+            JWT
+                .require(Algorithm.HMAC256(secret))
                 .withIssuer(issuer)
                 .acceptExpiresAt(Long.MAX_VALUE / 1000)
                 .build()
@@ -41,11 +54,24 @@ class JwtHelper(
         }
     }
 
-    fun generateToken(userId: Long, lifeTime: Long): String {
-        val secret = application.environment.config.property("jwt.secret").getString()
-        val issuer = application.environment.config.property("jwt.issuer").getString()
-        val audience = application.environment.config.property("jwt.audience").getString()
-        return JWT.create()
+    fun generateToken(
+        userId: Long,
+        lifeTime: Long,
+    ): String {
+        val secret =
+            application.environment.config
+                .property("jwt.secret")
+                .getString()
+        val issuer =
+            application.environment.config
+                .property("jwt.issuer")
+                .getString()
+        val audience =
+            application.environment.config
+                .property("jwt.audience")
+                .getString()
+        return JWT
+            .create()
             .withAudience(audience)
             .withIssuer(issuer)
             .withClaim(USER_ID_KEY, userId)
@@ -60,18 +86,10 @@ class JwtHelper(
     }
 }
 
-fun JwtHelper.verifyTokenIgnoreExpiry(token: String): Long? {
-    return decodeTokenIgnoreExpiry(token)?.claims[USER_ID_KEY]?.asLong()
-}
+fun JwtHelper.verifyTokenIgnoreExpiry(token: String): Long? = decodeTokenIgnoreExpiry(token)?.claims[USER_ID_KEY]?.asLong()
 
-fun JwtHelper.isTokenExpired(token: String): Boolean {
-    return decodeToken(token)?.expiresAt?.before(Date()) != false
-}
+fun JwtHelper.isTokenExpired(token: String): Boolean = decodeToken(token)?.expiresAt?.before(Date()) != false
 
-fun JwtHelper.generateRefreshToken(userId: Long): String {
-    return generateToken(userId, REFRESH_TOKEN_LIFETIME)
-}
+fun JwtHelper.generateRefreshToken(userId: Long): String = generateToken(userId, REFRESH_TOKEN_LIFETIME)
 
-fun JwtHelper.generateAccessToken(userId: Long): String {
-    return generateToken(userId, ACCESS_TOKEN_LIFETIME)
-}
+fun JwtHelper.generateAccessToken(userId: Long): String = generateToken(userId, ACCESS_TOKEN_LIFETIME)

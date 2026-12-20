@@ -29,7 +29,7 @@ import java.time.DateTimeException
 
 internal fun Application.configureEventRouting(
     mapper: EventMapper,
-    eventService: EventService
+    eventService: EventService,
 ) {
     routing {
         authenticate("auth-jwt") {
@@ -40,14 +40,16 @@ internal fun Application.configureEventRouting(
             post("/event/get-by-time") {
                 val userId = call.getUserId() ?: return@post
                 val request = call.receive<EventGetByTimeRequest>()
-                val result = eventService.readByTime(
-                    coachId = userId,
-                    startTime = request.startTime,
-                    endTime = request.endTime,
-                )
-                val response = EventByTimeResponse(
-                    activities = result.map { data -> mapper.map(data) }
-                ).toSuccess(EventByTimeResponse.serializer())
+                val result =
+                    eventService.readByTime(
+                        coachId = userId,
+                        startTime = request.startTime,
+                        endTime = request.endTime,
+                    )
+                val response =
+                    EventByTimeResponse(
+                        activities = result.map { data -> mapper.map(data) },
+                    ).toSuccess(EventByTimeResponse.serializer())
                 call.respond(HttpStatusCode.OK, response)
             }
 
@@ -85,7 +87,10 @@ internal fun Application.configureEventRouting(
     }
 }
 
-private suspend fun RoutingContext.sendEventResponse(mapper: EventMapper, data: Event) {
+private suspend fun RoutingContext.sendEventResponse(
+    mapper: EventMapper,
+    data: Event,
+) {
     val response = mapper.map(data).toSuccess(EventResponse.serializer())
     call.respond(HttpStatusCode.OK, response)
 }
@@ -103,15 +108,19 @@ private suspend fun RoutingContext.getEvent(
     return data
 }
 
-private suspend fun RoutingCall.saveEvent(mapper: EventMapper, editId: Long? = null) {
+private suspend fun RoutingCall.saveEvent(
+    mapper: EventMapper,
+    editId: Long? = null,
+) {
     mobile(ProfileType.COACH) { db, me, body ->
-        val request = try {
-            BaseModule.json.decodeFromJsonElement<EventCreateRequest>(body)
-        } catch (_: SerializationException) {
-            invalid("Проверьте параметры тренировки.")
-        } catch (_: DateTimeException) {
-            invalid("Проверьте дату и время тренировки.")
-        }
+        val request =
+            try {
+                BaseModule.json.decodeFromJsonElement<EventCreateRequest>(body)
+            } catch (_: SerializationException) {
+                invalid("Проверьте параметры тренировки.")
+            } catch (_: DateTimeException) {
+                invalid("Проверьте дату и время тренировки.")
+            }
         val item = mapper.map(request)
         val id = CalendarService(db, me).save(listOf(item), "Тренировка", editId).single()
         val event = Event(id, item.startTime, item.endTime, item.isCancelled, item.comment, item.relationshipId)

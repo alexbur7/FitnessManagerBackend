@@ -10,6 +10,7 @@ import kotlinx.serialization.json.*
 import org.junit.Assume.assumeTrue
 import ru.alexbur.backend.auth.jwt.JwtHelper
 import ru.alexbur.backend.auth.jwt.generateAccessToken
+import ru.alexbur.backend.auth.service.EmailOtpDelivery
 import java.sql.Connection
 import java.sql.DriverManager
 import java.util.UUID
@@ -45,6 +46,7 @@ internal fun fixtureTest(
     user: String = "sa",
     password: String = "",
     seed: Boolean = true,
+    delivery: EmailOtpDelivery? = null,
     block: suspend MobileFixture.() -> Unit,
 ) = testApplication {
     lateinit var jwt: JwtHelper
@@ -60,7 +62,7 @@ internal fun fixtureTest(
         )
     }
     application {
-        module()
+        module(delivery)
         jwt = JwtHelper(this)
     }
     startApplication()
@@ -81,7 +83,7 @@ internal class MobileFixture(
     val rel = 1L
 
     fun seed() {
-        sql("""INSERT INTO users(phone) VALUES ('70000000001'),('70000000002'),('70000000003'),('70000000004')""")
+        sql("""INSERT INTO users(email) VALUES ('coach@example.com'),('client@example.com'),('other-coach@example.com'),('other-client@example.com')""")
         sql("""INSERT INTO profile(user_id, type_profile, first_name, second_name, date_birthday,
             specialty, experience_years, height_cm)
             SELECT id, MOD(id,2), 'Иван', 'Иванов', DATE '1990-01-01', 'Бег', 5, 172 FROM users""")
@@ -92,12 +94,16 @@ internal class MobileFixture(
         db.createStatement().use { it.execute(statement) }
     }
 
-    fun number(query: String): Long = db.createStatement().use { stmt ->
+    fun number(query: String): Long = value(query)!!.toLong()
+
+    fun value(query: String): String? = db.createStatement().use { stmt ->
         stmt.executeQuery(query).use { rows ->
             check(rows.next())
-            rows.getLong(1)
+            rows.getString(1)
         }
     }
+
+    suspend fun refresh(token: String): HttpResponse = http.post("/login/refresh") { bearerAuth(token) }
 
     suspend fun request(methodPath: String, user: Long?, body: String? = null, key: String? = null): HttpResponse =
         http.request(methodPath.substringAfter(' ')) {

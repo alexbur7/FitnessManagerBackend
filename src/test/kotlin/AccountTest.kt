@@ -14,7 +14,7 @@ class AccountTest {
         assertEquals(JsonNull, initial.getValue("active_role"))
         assertEquals(JsonNull, initial.getValue("birth_date"))
         assertEquals(JsonPrimitive("person-$otherClient"), initial["id"])
-        assertEquals(JsonPrimitive("+70000000004"), initial["phone"])
+        assertEquals(JsonPrimitive("other-client@example.com"), initial["email"])
         assertEquals(JsonPrimitive("Europe/Moscow"), initial["time_zone"])
         assertEquals(JsonPrimitive(true), initial["notifications_enabled"])
         assertEquals(listOf("trainer", "client"), initial.getValue("roles").jsonArray.map { it.jsonPrimitive.content })
@@ -38,7 +38,7 @@ class AccountTest {
         assertTrue(request("GET /me", null).headers[HttpHeaders.WWWAuthenticate]?.startsWith("Bearer") == true)
         api("PATCH /me", clientId, status = 415)
         val initial = api("GET /me", clientId)
-        for (invalid in listOf("{}", "{", "[]", """{"phone":"123"}""", """{"full_name":null}""",
+        for (invalid in listOf("{}", "{", "[]", """{"email":"other@example.com"}""", """{"full_name":null}""",
             """{"user_id":$coach,"active_role":"trainer"}""")) {
             api("PATCH /me", clientId, invalid, status = 400)
         }

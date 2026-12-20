@@ -49,9 +49,9 @@ fun main(args: Array<String>) {
     ).start(wait = true)
 }
 
-fun Application.module() = module(emailOtpFromEnvironment())
+fun Application.module() = configureApplication(emailOtpFromEnvironment())
 
-internal fun Application.module(emailOtpDelivery: EmailOtpDelivery?) {
+internal fun Application.configureApplication(emailOtpDelivery: EmailOtpDelivery?) {
     install(StatusPages) {
         // Keep Ktor's Bearer challenge and provide the same error envelope as other protected routes.
         status(HttpStatusCode.Unauthorized) { status ->

@@ -43,6 +43,20 @@ internal fun postgresSchema(block: (url: String, user: String, password: String)
     }
 }
 
+internal fun fixtureApplicationConfig(
+    url: String = "jdbc:h2:mem:${UUID.randomUUID()};MODE=PostgreSQL",
+    user: String = "sa",
+    password: String = "",
+) = MapApplicationConfig(
+    "postgres.url" to url,
+    "postgres.user" to user,
+    "postgres.password" to password,
+    "jwt.secret" to UUID.randomUUID().toString(),
+    "jwt.issuer" to "test-issuer",
+    "jwt.audience" to "test-audience",
+    "jwt.realm" to "test-realm",
+)
+
 internal fun fixtureTest(
     url: String = "jdbc:h2:mem:${UUID.randomUUID()};MODE=PostgreSQL",
     user: String = "sa",
@@ -52,19 +66,9 @@ internal fun fixtureTest(
     block: suspend MobileFixture.() -> Unit,
 ) = testApplication {
     lateinit var jwt: JwtHelper
-    environment {
-        config = MapApplicationConfig(
-            "postgres.url" to url,
-            "postgres.user" to user,
-            "postgres.password" to password,
-            "jwt.secret" to UUID.randomUUID().toString(),
-            "jwt.issuer" to "test-issuer",
-            "jwt.audience" to "test-audience",
-            "jwt.realm" to "test-realm",
-        )
-    }
+    environment { config = fixtureApplicationConfig(url, user, password) }
     application {
-        module(delivery)
+        configureApplication(delivery)
         jwt = JwtHelper(this)
     }
     startApplication()

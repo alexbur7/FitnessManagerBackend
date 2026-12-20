@@ -1,6 +1,9 @@
 package ru.alexbur.backend.events.service
 
-import ru.alexbur.backend.mobile.*
+import ru.alexbur.backend.mobile.MobileUser
+import ru.alexbur.backend.mobile.fail
+import ru.alexbur.backend.mobile.forbidden
+import ru.alexbur.backend.mobile.relationshipMissing
 import ru.alexbur.backend.profile.data.ProfileType
 import java.sql.Connection
 import java.sql.Statement

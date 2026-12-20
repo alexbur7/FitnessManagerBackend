@@ -1,13 +1,19 @@
 package ru.alexbur.backend.history_weight
 
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.routing.*
+import io.ktor.server.application.Application
+import io.ktor.server.auth.authenticate
+import io.ktor.server.routing.get
+import io.ktor.server.routing.put
+import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
 import ru.alexbur.backend.history_weight.service.readProgress
 import ru.alexbur.backend.history_weight.service.recordWeight
-import ru.alexbur.backend.mobile.*
+import ru.alexbur.backend.mobile.fail
+import ru.alexbur.backend.mobile.integer
+import ru.alexbur.backend.mobile.invalid
+import ru.alexbur.backend.mobile.mobile
+import ru.alexbur.backend.mobile.parseDay
 import ru.alexbur.backend.profile.data.ProfileType
 import java.time.LocalDate
 

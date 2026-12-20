@@ -2,14 +2,24 @@ package ru.alexbur.backend
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import relationships.client
 import relationships.trainer
 import ru.alexbur.backend.di.BaseModule
 import ru.alexbur.backend.relationships.service.RelationshipRow
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RelationshipsTest {
     private val current = "GET /relationships/invitations/current"
@@ -50,7 +60,8 @@ class RelationshipsTest {
     fun renewPreviewAndConnectAreRoleBoundAndIdempotent() =
         postgresTest {
             sql(
-                "UPDATE profile SET first_name='Павел', second_name='Петров', specialty='Бег', experience_years=0 WHERE user_id=$otherCoach",
+                "UPDATE profile SET first_name='Павел', second_name='Петров', " +
+                    "specialty='Бег', experience_years=0 WHERE user_id=$otherCoach",
             )
             assertEquals(JsonNull, api(current, otherCoach)["invitation"])
             api(current, clientId, status = 403)

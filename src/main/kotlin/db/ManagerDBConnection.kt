@@ -2,7 +2,9 @@ package ru.alexbur.backend.db
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
-import io.ktor.server.application.*
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.log
 import io.ktor.util.AttributeKey
 import java.sql.Connection
 import java.sql.DriverManager

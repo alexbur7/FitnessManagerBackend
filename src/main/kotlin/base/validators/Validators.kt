@@ -1,7 +1,9 @@
 package ru.alexbur.backend.base.validators
 
-import io.ktor.server.application.*
-import io.ktor.server.plugins.requestvalidation.*
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.plugins.requestvalidation.RequestValidation
+import io.ktor.server.plugins.requestvalidation.ValidationResult
 import ru.alexbur.backend.auth.models.requests.GetOtpRequest
 import ru.alexbur.backend.auth.models.requests.LoginRequest
 import ru.alexbur.backend.linking.LINKING_CODE_LENGTH

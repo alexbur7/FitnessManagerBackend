@@ -1,13 +1,17 @@
 package ru.alexbur.backend
 
-import io.ktor.http.*
-import io.ktor.server.application.*
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
 import io.ktor.server.auth.UnauthorizedResponse
-import io.ktor.server.engine.*
-import io.ktor.server.netty.*
-import io.ktor.server.plugins.requestvalidation.*
-import io.ktor.server.plugins.statuspages.*
-import io.ktor.server.response.*
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.requestvalidation.RequestValidationException
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.plugins.statuspages.exception
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import relationships.configureRelationshipsRouting
 import ru.alexbur.backend.auth.configureLoginRouting
 import ru.alexbur.backend.auth.configureSecurity

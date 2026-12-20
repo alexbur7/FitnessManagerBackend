@@ -3,12 +3,12 @@ package ru.alexbur.backend.auth.jwt
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.DecodedJWT
-import io.ktor.server.application.*
+import io.ktor.server.application.Application
 import ru.alexbur.backend.auth.jwt.JwtHelper.Companion.ACCESS_TOKEN_LIFETIME
 import ru.alexbur.backend.auth.jwt.JwtHelper.Companion.REFRESH_TOKEN_LIFETIME
 import ru.alexbur.backend.auth.jwt.JwtHelper.Companion.USER_ID_KEY
 import ru.alexbur.backend.base.utils.getCurrentTimestamp
-import java.util.*
+import java.util.Date
 
 class JwtHelper(
     private val application: Application,

@@ -3,7 +3,11 @@ package ru.alexbur.backend
 import java.io.File
 import java.sql.DriverManager
 import java.sql.SQLException
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class MigrationTest {
     @Test

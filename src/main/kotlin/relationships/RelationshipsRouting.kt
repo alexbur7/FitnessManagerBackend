@@ -1,10 +1,12 @@
 package relationships
 
-import io.ktor.http.*
-import io.ktor.server.application.*
-import io.ktor.server.auth.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
+import io.ktor.server.application.Application
+import io.ktor.server.auth.authenticate
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
 import kotlinx.serialization.json.encodeToJsonElement
 import relationships.models.response.ClientProfileResponse
 import relationships.models.response.CoachProfileResponse
@@ -20,7 +22,12 @@ import ru.alexbur.backend.base.utils.DEFAULT_OFFSET
 import ru.alexbur.backend.base.utils.getUserId
 import ru.alexbur.backend.di.BaseModule
 import ru.alexbur.backend.events.service.EventService
-import ru.alexbur.backend.mobile.*
+import ru.alexbur.backend.mobile.fail
+import ru.alexbur.backend.mobile.invalid
+import ru.alexbur.backend.mobile.mobile
+import ru.alexbur.backend.mobile.publicRelationshipId
+import ru.alexbur.backend.mobile.relationshipId
+import ru.alexbur.backend.mobile.relationshipMissing
 import ru.alexbur.backend.profile.data.ProfileType
 import ru.alexbur.backend.profile.service.ProfileService
 import ru.alexbur.backend.relationships.service.RelationshipRow

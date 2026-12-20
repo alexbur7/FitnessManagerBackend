@@ -2,6 +2,8 @@ package ru.alexbur.backend.auth
 
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -11,103 +13,84 @@ import ru.alexbur.backend.auth.models.requests.LoginRequest
 import ru.alexbur.backend.auth.models.responses.GetOtpResponse
 import ru.alexbur.backend.auth.models.responses.LoginResponse
 import ru.alexbur.backend.auth.models.responses.RefreshTokenResponse
-import ru.alexbur.backend.auth.service.AuthInfo
-import ru.alexbur.backend.auth.service.AuthService
-import ru.alexbur.backend.auth.service.SessionService
-import ru.alexbur.backend.auth.service.UserService
+import kotlinx.coroutines.withContext
+import ru.alexbur.backend.auth.service.*
 import ru.alexbur.backend.base.errors.FitnessManagerErrors
 import ru.alexbur.backend.base.errors.createBadRequestError
 import ru.alexbur.backend.base.success.toSuccess
-import ru.alexbur.backend.base.utils.compareTimeWithCurrent
-import ru.alexbur.backend.base.utils.getCurrentTimestamp
+import ru.alexbur.backend.base.sql.transaction
 import ru.alexbur.backend.base.utils.getUserAgent
+import ru.alexbur.backend.base.validators.normalizeLoginEmail
+import ru.alexbur.backend.di.BaseModule
+import ru.alexbur.backend.mobile.fail
+import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Instant
+import java.util.UUID
 
-private const val DEFAULT_COUNT_LOGIN = 5
-private const val BLOCKED_HOURS = 1L
+private val secureRandom = SecureRandom()
 
-fun Application.configureLoginRouting(
+internal fun Application.configureLoginRouting(
     jwtHelper: JwtHelper,
-    userService: UserService,
-    authService: AuthService,
-    sessionService: SessionService
+    emailOtpDelivery: EmailOtpDelivery?,
+    sessionService: SessionService,
 ) {
     routing {
         post("/login/get-otp") {
-            val request = call.receive<GetOtpRequest>()
-            val userId = userService.create(request.phoneNumber)
-            val session = authService.read(userId)
-
-            if (session == null) {
-                authService.create(createSession(userId))
-            } else {
-                if (session.blockedTime != null) {
-                    if (compareTimeWithCurrent(session.blockedTime, BLOCKED_HOURS)) {
-                        call.respond(
-                            HttpStatusCode.BadRequest,
-                            createBadRequestError(FitnessManagerErrors.BLOCKED_USER)
-                        )
-                        return@post
-                    }
-                    authService.update(createSession(userId))
-                }
+            val request = call.receiveOtpBody<GetOtpRequest>()
+            val delivery = emailOtpDelivery ?: deliveryFailed()
+            val email = normalizeLoginEmail(request.email)
+            val id = UUID.randomUUID()
+            val otp = secureRandom.nextInt(1_000_000).toString().padStart(6, '0')
+            withContext(BaseModule.dispatcherProvider.io()) {
+                if (!transaction { it.reserveEmailOtp(email, id) }) rateLimited()
+                // SMTP runs after the reservation commits and without holding a database connection.
+                if (!delivery.sender.send(email, otp)) deliveryFailed()
+                if (!transaction { it.activateEmailOtp(id, delivery.codeMac(id, otp)) }) otpExpired()
             }
-            call.respond(HttpStatusCode.OK, GetOtpResponse(userId).toSuccess(GetOtpResponse.serializer()))
+
+            val response = GetOtpResponse(id.toString(), OTP_TTL, OTP_RESEND_AFTER)
+            call.respond(HttpStatusCode.OK, response.toSuccess(GetOtpResponse.serializer()))
         }
 
         post("/login/send-otp") {
-            val request = call.receive<LoginRequest>()
-            val user = userService.read(request.userId)
-            if (user == null) {
-                call.respond(HttpStatusCode.BadRequest, createBadRequestError(FitnessManagerErrors.UNKNOWN_USER))
-                return@post
-            }
-            val session = authService.read(user.userId)
-            if (session == null) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    createBadRequestError(FitnessManagerErrors.NO_SESSION_BY_USER)
-                )
-                return@post
-            }
-            if (session.blockedTime != null) {
-                val error = if (compareTimeWithCurrent(session.blockedTime, BLOCKED_HOURS)) {
-                    createBadRequestError(FitnessManagerErrors.BLOCKED_USER)
-                } else {
-                    createBadRequestError(FitnessManagerErrors.OLD_OTP)
-                }
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    error
-                )
-                return@post
-            }
-            if (session.otp != request.otp) {
-                authService.update(
-                    session.copy(
-                        countLogin = session.countLogin.dec(),
-                        blockedTime = if (session.countLogin == 1) getCurrentTimestamp() else null
-                    )
-                )
-                val error = if (session.countLogin == 1) {
-                    createBadRequestError(FitnessManagerErrors.BLOCK_USER)
-                } else {
-                    createBadRequestError(FitnessManagerErrors.ERROR_OTP)
-                }
-                call.respond(HttpStatusCode.BadRequest, error)
-                return@post
-            }
-            authService.delete(user.userId)
-            val accessToken = jwtHelper.generateAccessToken(user.userId)
-            val refreshToken = jwtHelper.generateRefreshToken(user.userId)
-            sessionService.create(user.userId, refreshToken, call.getUserAgent())
+            val request = call.receiveOtpBody<LoginRequest>()
+            val id = UUID.fromString(request.challengeId)
+            val userAgent = call.getUserAgent()
+            val result = withContext(BaseModule.dispatcherProvider.io()) {
+                transaction { db ->
+                    val challenge = db.lockEmailOtp(id) ?: otpExpired()
+                    val expectedMac = challenge.mac ?: otpExpired()
+                    if (challenge.expiresAt?.isAfter(Instant.now()) != true) otpExpired()
+                    if (challenge.attempts >= OTP_ATTEMPTS) rateLimited()
 
-            call.respond(
-                HttpStatusCode.OK, LoginResponse(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                ).toSuccess(LoginResponse.serializer())
-            )
+                    val delivery = emailOtpDelivery ?: deliveryFailed()
+                    if (!MessageDigest.isEqual(expectedMac, delivery.codeMac(id, request.otp))) {
+                        db.recordFailedOtpAttempt(id)
+                        return@transaction OtpVerification.WrongCode(
+                            exhausted = challenge.attempts + 1 >= OTP_ATTEMPTS,
+                        )
+                    }
+
+                    val userId = db.findOrCreateUser(challenge.email)
+                    val response = LoginResponse(
+                        accessToken = jwtHelper.generateAccessToken(userId),
+                        refreshToken = jwtHelper.generateRefreshToken(userId),
+                    )
+                    db.createSession(userId, response.refreshToken, userAgent)
+                    db.consumeEmailOtp(id)
+                    OtpVerification.Verified(response)
+                }
+            }
+            when (result) {
+                is OtpVerification.Verified -> call.respond(
+                    HttpStatusCode.OK, result.response.toSuccess(LoginResponse.serializer())
+                )
+                is OtpVerification.WrongCode -> {
+                    if (result.exhausted) rateLimited()
+                    fail(400, "INVALID_OTP", "Проверьте код из письма.")
+                }
+            }
         }
 
         post("/login/refresh") {
@@ -160,19 +143,23 @@ fun Application.configureLoginRouting(
     }
 }
 
-private fun createSession(userId: Long): AuthInfo {
-    return AuthInfo(
-        userId = userId,
-        otp = generateOtp(),
-        countLogin = DEFAULT_COUNT_LOGIN,
-        blockedTime = null
-    )
+private sealed interface OtpVerification {
+    class Verified(val response: LoginResponse) : OtpVerification
+    class WrongCode(val exhausted: Boolean) : OtpVerification
 }
 
-private fun generateOtp(): String {
-    val digits = "0123456789"
-    val secureRandom = SecureRandom()
-    return buildString {
-        repeat(6) { append(digits[secureRandom.nextInt(digits.length)]) }
+private suspend inline fun <reified T : Any> RoutingCall.receiveOtpBody(): T {
+    if (!request.contentType().match(ContentType.Application.Json)) invalidOtpBody()
+    return try {
+        receive<T>()
+    } catch (_: ContentTransformationException) {
+        invalidOtpBody()
+    } catch (_: BadRequestException) {
+        invalidOtpBody()
     }
 }
+
+private fun invalidOtpBody(): Nothing = fail(400, "ValidationError", "Проверьте формат запроса.")
+private fun otpExpired(): Nothing = fail(400, "OTP_EXPIRED", "Этот код недействителен. Запросите новый код.")
+private fun rateLimited(): Nothing = fail(429, "OTP_RATE_LIMIT", "Слишком много попыток. Повторите позже.")
+private fun deliveryFailed(): Nothing = fail(503, "OTP_DELIVERY_FAILED", "Не удалось отправить письмо. Повторите позже.")

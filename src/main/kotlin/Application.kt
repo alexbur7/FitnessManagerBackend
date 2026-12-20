@@ -11,7 +11,9 @@ import io.ktor.server.response.*
 import relationships.configureRelationshipsRouting
 import ru.alexbur.backend.auth.configureLoginRouting
 import ru.alexbur.backend.auth.configureSecurity
-import ru.alexbur.backend.auth.service.AuthService
+import ru.alexbur.backend.auth.service.EmailOtpDelivery
+import ru.alexbur.backend.auth.service.createEmailOtpTable
+import ru.alexbur.backend.auth.service.emailOtpFromEnvironment
 import ru.alexbur.backend.auth.service.SessionService
 import ru.alexbur.backend.auth.service.UserService
 import ru.alexbur.backend.base.errors.createBadRequestError
@@ -47,7 +49,9 @@ fun main(args: Array<String>) {
     ).start(wait = true)
 }
 
-fun Application.module() {
+fun Application.module() = module(emailOtpFromEnvironment())
+
+internal fun Application.module(emailOtpDelivery: EmailOtpDelivery?) {
     install(StatusPages) {
         // Keep Ktor's Bearer challenge and provide the same error envelope as other protected routes.
         status(HttpStatusCode.Unauthorized) { status ->
@@ -72,11 +76,13 @@ fun Application.module() {
     val historyWeightMapper = MappersModule.provideHistoryWeightMapper()
 
     val userService = UserService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
-    getConnection(embedded = false).use { it.createReceipts() }
+    getConnection(embedded = false).use {
+        it.createReceipts()
+        it.createEmailOtpTable()
+    }
     val relationshipsService = RelationshipsService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val linkingService = LinkingService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val eventService = EventService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
-    val authService = AuthService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val sessionService = SessionService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val historyWeightService = HistoryWeightService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
     val profileService = ProfileService(BaseModule.dispatcherProvider) { getConnection(embedded = false) }
@@ -85,7 +91,7 @@ fun Application.module() {
     configureSecurity()
     configureMonitoring()
     setupValidators()
-    configureLoginRouting(BaseModule.provideJwtGenerator(this), userService, authService, sessionService)
+    configureLoginRouting(BaseModule.provideJwtGenerator(this), emailOtpDelivery, sessionService)
     configureEventRouting(MappersModule.provideSportActivityMapper(), eventService)
     configureCalendarRouting()
     configureInvitationsRouting()

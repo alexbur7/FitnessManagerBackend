@@ -16,6 +16,9 @@ application {
 }
 
 repositories {
+    if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
     maven("https://maven.pkg.jetbrains.space/public/p/ktor/eap")
 }

@@ -20,7 +20,13 @@ repositories {
     maven("https://maven.pkg.jetbrains.space/public/p/ktor/eap")
 }
 
+val ktlintClasspath by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
+    ktlintClasspath(libs.ktlint.cli)
     implementation(libs.angus.mail)
     implementation(libs.ktor.server.auth)
     implementation(libs.ktor.server.core)
@@ -46,4 +52,34 @@ tasks.test {
     val postgresIntegration = !System.getenv("FM_TEST_JDBC").isNullOrBlank()
     inputs.property("postgresIntegration", postgresIntegration)
     if (postgresIntegration) outputs.upToDateWhen { false }
+}
+
+val ktlintPatterns =
+    listOf(
+        "*.kt",
+        "*.kts",
+        "**/*.kt",
+        "**/*.kts",
+        "!{build,.gradle,generated}/**",
+        "!**/{build,.gradle,generated}/**",
+    )
+
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    description = "Checks Kotlin and Kotlin script style with ktlint."
+    classpath = ktlintClasspath
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = rootDir
+    args(ktlintPatterns)
+}
+
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Formats Kotlin and Kotlin scripts with ktlint."
+    classpath = ktlintClasspath
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = rootDir
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args("-F")
+    args(ktlintPatterns)
 }

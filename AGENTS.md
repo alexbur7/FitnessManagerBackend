@@ -19,7 +19,7 @@
 
 Конфигурация находится в отслеживаемом Git файле `src/main/resources/application.yaml`. Для запуска нужны `postgres.url`, `postgres.user`, `postgres.password` и `jwt.secret`, `jwt.issuer`, `jwt.audience`, `jwt.realm`. Сохраняй локальные правки пользователя. Не переноси секреты, OTP и токены в логи, примеры, ответы или коммиты.
 
-`ApplicationTest` запускает модуль через `testApplication` с отдельной конфигурацией `MapApplicationConfig` и H2 в памяти. Тест проверяет валидацию телефона и отказ в доступе без JWT. Для `test` и `build` внешняя БД не нужна. Интеграционные тесты PostgreSQL запускаются при заданном `FM_TEST_JDBC` без параметров в URL. Передай также `FM_TEST_USER` и `FM_TEST_PASSWORD` для отдельной тестовой БД. Каждый тест создаёт и удаляет собственную схему. Без переменных эти тесты пропускаются. Для изменяемых маршрутов проверяй статус, JSON, ошибочный ввод и доступ к чужим данным.
+`ApplicationTest` запускает модуль через `testApplication` с отдельной конфигурацией `MapApplicationConfig` и H2 в памяти. Тест проверяет валидацию запроса входа по e-mail и отказ в доступе без JWT. Для `test` и `build` внешняя БД не нужна. Интеграционные тесты PostgreSQL запускаются при заданном `FM_TEST_JDBC` без параметров в URL. Передай также `FM_TEST_USER` и `FM_TEST_PASSWORD` для отдельной тестовой БД. Каждый тест создаёт и удаляет собственную схему. Без переменных эти тесты пропускаются. Для изменяемых маршрутов проверяй статус, JSON, ошибочный ввод и доступ к чужим данным.
 
 ## Где менять код
 
@@ -27,7 +27,7 @@
 
 | Каталог | Действующие маршруты и особенности |
 | --- | --- |
-| `auth` | `POST /login/get-otp`, `/login/send-otp`, `/login/refresh`. Пользователи, одноразовые коды и сессии хранятся в `USERS`, `AUTH` и `SESSIONS`. Отправка SMS в коде не подключена. |
+| `auth` | `POST /login/get-otp`, `/login/send-otp`, `/login/refresh`. Пользователи, запросы на одноразовые коды и сессии хранятся в `USERS`, `EMAIL_OTP` и `SESSIONS`. SMTP настраивается переменными окружения из [контракта входа](docs/api-requirements.md#login). |
 | `profile` | `GET /me`, `PATCH /me`, прежний `PUT /profile/type` по `is_trainer`. Первая запись создаёт профиль. До заполнения роль и дата рождения могут быть null. |
 | `linking` | `GET /relationships/invitations/current`, `POST /relationships/invitations`, `POST /relationships/invitations/preview`, `POST /relationships/trainers`. Код тренера действует семь календарных дней. В прежних `POST /linking/generate-code` и `POST /linking/bind` адресный код действует 24 часа. |
 | `relationships` | Списки и карточки по `GET /relationships/clients` и `GET /relationships/trainers` с необязательным сегментом `/{relationships_id}`. Старый `GET /relationships/coaches` оставлен для совместимости. |
